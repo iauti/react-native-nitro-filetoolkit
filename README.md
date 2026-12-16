@@ -21,7 +21,13 @@ operations. Byte counts and offsets use `bigint`.
 Downloads/uploads, ZIP archives, sharing, Photos/MediaStore integration, and
 React hooks are **not implemented**. Expo Go and web are not supported.
 See [alternatives](docs/ALTERNATIVES.md) if you need those features today.
-There are no published comparative benchmarks in this repository.
+There are no published comparative benchmarks for the file APIs.
+
+To read media metadata (duration, size, codecs, capture date and location,
+Photos and MediaStore rows), use the sibling package
+[react-native-nitro-media-meta](packages/react-native-nitro-media-meta/README.md).
+Its [documentation](packages/react-native-nitro-media-meta/docs/README.md)
+compares it with Expo modules, with measured times.
 
 ## Install
 

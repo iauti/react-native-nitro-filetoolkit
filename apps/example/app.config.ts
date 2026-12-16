@@ -30,6 +30,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
+    // The media-meta vs Expo benchmark adds its inputs to the library and reads them back.
+    [
+      'expo-media-library',
+      {
+        photosPermission: 'The benchmark reads the media it adds to your library.',
+        savePhotosPermission: 'The benchmark adds sample media to your library.',
+        isAccessMediaLocationEnabled: true,
+      },
+    ],
     [
       'expo-splash-screen',
       {

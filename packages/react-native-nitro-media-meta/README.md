@@ -88,9 +88,9 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
   so the cost does not grow with the file size. It falls back to the
   platform reader for anything it does not fully understand (fragmented MP4,
   HEIC/AVIF, damaged headers, provider pipes on Android).
-- **Threads:** iOS reads ImageIO, the C++ reader and file attributes on a
-  concurrent utility queue and AVFoundation with async loading; Android runs every call
-  on a pool of 4 threads. `Promise.all` over a gallery does not start one
+- **Threads:** iOS reads the file attributes and then ImageIO or the C++
+  reader in one hop to a concurrent queue, and AVFoundation with async
+  loading; Android runs every call on a pool of 4 threads. `Promise.all` over a gallery does not start one
   thread per file.
 - **Placeholder dates:** containers without a creation time store 1904 or
   1970; both platforms report those as `capturedAt: undefined`.
@@ -104,8 +104,11 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
 
 ## Further reading
 
-[docs/PLATFORM-METADATA.md](docs/PLATFORM-METADATA.md): what iOS and Android
-return for files, Photos/MediaStore rows and picker results, which
+The [documentation](docs/README.md) has the API reference, recipes,
+measured times against Expo and other packages, migration guides and
+troubleshooting.
+[docs/PLATFORM-METADATA.md](docs/PLATFORM-METADATA.md) tells what iOS and
+Android return for files, Photos/MediaStore rows and picker results, which
 permission each field needs, and what each read costs.
 
 ## License

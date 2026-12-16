@@ -17,11 +17,15 @@ function percentile(sorted: readonly number[], fraction: number): number {
   return sorted[index] ?? 0;
 }
 
-/** Runs `operation` `runs` times in sequence, timing each run and the JS-thread stall. */
+/**
+ * Runs `operation` `runs` times in sequence, timing each run and the JS-thread stall.
+ * `prepare` runs before each run and is not timed, such as clearing a cache.
+ */
 export async function bench(
   name: string,
   runs: number,
   operation: (run: number) => unknown | Promise<unknown>,
+  prepare?: (run: number) => unknown | Promise<unknown>,
 ): Promise<BenchResult> {
   let lastTick = performance.now();
   let maxJsStallMs = 0;
@@ -34,6 +38,7 @@ export async function bench(
   const durations: number[] = [];
   try {
     for (let run = 0; run < runs; run++) {
+      await prepare?.(run);
       const start = performance.now();
       await operation(run);
       durations.push(performance.now() - start);

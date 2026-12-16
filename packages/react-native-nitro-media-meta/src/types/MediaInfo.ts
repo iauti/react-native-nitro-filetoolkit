@@ -32,8 +32,10 @@ export interface MediaInfo {
   /** Playing time in milliseconds, for audio and video. */
   readonly durationMs?: number
   /**
-   * Overall bit rate in bits per second, for audio and video. iOS sums the
-   * tracks' estimated rates; Android reads the container's value.
+   * Overall bit rate in bits per second, for audio and video. For MP4, MOV,
+   * M4A and 3GP files it is the sum of each track's sample bytes over its
+   * duration. For other files iOS sums the tracks' estimated rates and Android
+   * reads the container's value.
    */
   readonly bitRate?: number
   /** Present when {@linkcode MediaInfo.kind} is `'image'`. */

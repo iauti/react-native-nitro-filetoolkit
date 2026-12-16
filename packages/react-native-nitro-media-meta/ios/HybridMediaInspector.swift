@@ -1,5 +1,6 @@
 import Foundation
 import NitroModules
+import UniformTypeIdentifiers
 
 final class HybridMediaInspector: HybridMediaInspectorSpec {
   // ponytail: GCD caps a concurrent queue at ~64 threads; use an OperationQueue
@@ -20,8 +21,18 @@ final class HybridMediaInspector: HybridMediaInspectorSpec {
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-      let file = try await Self.ioQueue.perform { try FileAttributes(url: url) }
-      let details = try await MediaDetails.read(url, contentType: file.contentType, on: Self.ioQueue)
+      // One hop for the attributes and the C++ MP4/MOV reader, the common case.
+      let (file, container) = try await Self.ioQueue.perform {
+        let file = try FileAttributes(url: url)
+        let isImage = file.contentType?.conforms(to: .image) == true
+        return (file, isImage ? nil : MediaDetails.fromContainer(url))
+      }
+      let details: MediaDetails
+      if let container {
+        details = container
+      } else {
+        details = try await MediaDetails.read(url, contentType: file.contentType, on: Self.ioQueue)
+      }
       return MediaInfo(
         uri: uri,
         name: file.name,

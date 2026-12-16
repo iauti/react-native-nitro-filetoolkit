@@ -45,7 +45,8 @@
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\" --fix",
     "lint-ci": "eslint \"src/**/*.ts\" \"tests/**/*.ts\" --max-warnings 0",
     "release": "release-it",
-    "test": "tsc -p tests/tsconfig.json --noEmit",
+    "test": "tsc -p tests/tsconfig.json --noEmit && bun run test:cpp",
+    "test:cpp": "clang++ -std=c++20 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all cpp/IsoBmffReader.cpp tests/cpp/IsoBmffReaderTest.cpp -o \"${TMPDIR:-/tmp}/media-meta-isobmff-test\" && \"${TMPDIR:-/tmp}/media-meta-isobmff-test\" tests/cpp/fixtures",
     "typescript": "node scripts/build-typescript.mjs",
     "specs": "tsc --noEmit false && nitrogen --logLevel=\"debug\"",
     "prepack": "bun run specs && bun run test && bun run lint-ci && bun run typescript"

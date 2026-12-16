@@ -49,6 +49,10 @@ describe('MediaMeta.inspect', () => {
     expect(info.video?.codec).toBe('h264');
     expect(Math.round(info.video?.frameRate ?? 0)).toBe(30);
     expect(info.audio?.codec).toBe('aac');
+    // Sample-entry codes on both platforms: the shared C++ reader parsed the header.
+    expect(info.video?.codecTag).toBe('avc1');
+    expect(info.audio?.codecTag).toBe('mp4a');
+    expect(info.bitRate).toBeGreaterThan(0);
     expect(info.audio?.sampleRate).toBe(44100);
     expect(info.audio?.channelCount).toBe(2);
     expect(info.tags.title).toBe('Harness clip');

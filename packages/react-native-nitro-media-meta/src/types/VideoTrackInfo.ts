@@ -15,6 +15,10 @@ export interface VideoTrackInfo {
   /** Nominal frames per second, when the container states or implies it. */
   readonly frameRate?: number
   readonly codec: VideoCodec
-  /** The platform's raw codec identifier, when the track's format could be read: a FourCC on iOS (`hvc1`), a MIME type on Android (`video/hevc`). */
+  /**
+   * The raw codec identifier, when the track's format could be read. For MP4,
+   * MOV and 3GP files it is the sample-entry code on both platforms (`hvc1`).
+   * Other files give a FourCC on iOS and a MIME type on Android (`video/x-vnd.on2.vp8`).
+   */
   readonly codecTag?: string
 }

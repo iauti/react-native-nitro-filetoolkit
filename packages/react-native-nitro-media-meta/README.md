@@ -23,7 +23,7 @@ const info = await MediaMeta.inspect('file:///…/clip.mov')
 info.kind // 'video'
 info.durationMs // 12_480
 info.video // { width: 1920, height: 1080, rotationDegrees: 90, frameRate: 30, codec: 'hevc', codecTag: 'hvc1' }
-info.audio // { sampleRate: 44100, channelCount: 2, codec: 'aac', codecTag: 'aac ' }
+info.audio // { sampleRate: 44100, channelCount: 2, codec: 'aac', codecTag: 'mp4a' }
 info.capturedAt // Date from QuickTime / EXIF metadata
 info.location // { latitude, longitude, altitude? }
 
@@ -72,7 +72,8 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
 | | iOS | Android |
 | --- | --- | --- |
 | Images | ImageIO `CGImageSourceCopyPropertiesAtIndex` (no pixel cache) | `BitmapFactory` bounds + androidx `ExifInterface` |
-| Audio / video | `AVURLAsset` async key loading | `MediaMetadataRetriever` + `MediaExtractor` track formats |
+| MP4, MOV, M4A, 3GP | Shared C++ `moov` reader (one descriptor, `pread`) | Same C++ reader over JNI |
+| Other audio / video, fragmented MP4 | `AVURLAsset` async key loading | `MediaMetadataRetriever` + `MediaExtractor` track formats |
 | Library rows | `PHAsset` + `PHAssetResource` | `ContentResolver` query on MediaStore / picker URIs |
 
 ## Platform notes
@@ -83,8 +84,12 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
   declare the permission; add it to your manifest if you need it.
 - **Android library rows** have no location (removed from MediaStore in
   Android 10); use `inspect` on the same URI.
-- **Threads:** iOS reads ImageIO and file attributes on a concurrent
-  utility queue and AVFoundation with async loading; Android runs every call
+- **Speed:** the C++ reader reads only the box headers and the `moov` box,
+  so the cost does not grow with the file size. It falls back to the
+  platform reader for anything it does not fully understand (fragmented MP4,
+  HEIC/AVIF, damaged headers, provider pipes on Android).
+- **Threads:** iOS reads ImageIO, the C++ reader and file attributes on a
+  concurrent utility queue and AVFoundation with async loading; Android runs every call
   on a pool of 4 threads. `Promise.all` over a gallery does not start one
   thread per file.
 - **Placeholder dates:** containers without a creation time store 1904 or

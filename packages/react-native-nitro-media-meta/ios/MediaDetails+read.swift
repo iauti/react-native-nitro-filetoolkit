@@ -2,7 +2,8 @@ import Foundation
 import UniformTypeIdentifiers
 
 extension MediaDetails {
-  /// Picks the reader from the file type; unknown types try ImageIO, then AVFoundation.
+  /// Picks the platform reader from the file type; unknown types try ImageIO, then AVFoundation.
+  /// Callers try ``fromContainer(_:)`` first for anything that is not an image.
   /// ImageIO blocks, so it runs on `queue`; AVFoundation's `load` is already asynchronous.
   static func read(_ url: URL, contentType: UTType?, on queue: DispatchQueue) async throws -> MediaDetails {
     if contentType?.conforms(to: .image) == true {

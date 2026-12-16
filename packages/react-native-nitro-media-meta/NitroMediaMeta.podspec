@@ -22,6 +22,9 @@ Pod::Spec.new do |s|
     "cpp/**/*.{hpp,cpp}",
   ]
 
+  # Swift calls the shared C++ container reader.
+  s.public_header_files = ["cpp/ContainerMediaInfo.hpp"]
+
   # Declares the file-timestamp Required Reason API (modification dates in MediaInfo).
   s.resource_bundles = { "NitroMediaMetaPrivacyInfo" => ["ios/PrivacyInfo.xcprivacy"] }
 

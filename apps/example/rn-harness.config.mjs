@@ -5,6 +5,7 @@ import {
 import {
   androidEmulator,
   androidPlatform,
+  physicalAndroidDevice,
 } from '@react-native-harness/platform-android';
 
 export default {
@@ -27,6 +28,27 @@ export default {
       }),
       bundleId: 'com.margelo.nitrofiletoolkit.example',
     }),
+    // Any already-running device by manufacturer and model, e.g. a second emulator
+    // while another process owns Pixel_8_API_36: HARNESS_ANDROID_DEVICE="Google/sdk_gphone64_arm64".
+    ...(process.env.HARNESS_ANDROID_DEVICE
+      ? [
+          androidPlatform({
+            name: 'android-device',
+            device: physicalAndroidDevice(
+              ...process.env.HARNESS_ANDROID_DEVICE.split('/'),
+            ),
+            bundleId: 'com.margelo.nitrofiletoolkit.example',
+          }),
+        ]
+      : []),
   ],
   defaultRunner: 'ios',
+  // Another Metro (e.g. an app's dev server) may already own 8081.
+  ...(process.env.HARNESS_METRO_PORT
+    ? { metroPort: Number(process.env.HARNESS_METRO_PORT) }
+    : {}),
+  // Benchmarks copy hundreds of MiB per test; opt in with HARNESS_TEST_TIMEOUT_MS.
+  ...(process.env.HARNESS_TEST_TIMEOUT_MS
+    ? { testTimeout: Number(process.env.HARNESS_TEST_TIMEOUT_MS) }
+    : {}),
 };

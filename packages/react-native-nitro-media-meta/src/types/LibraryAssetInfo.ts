@@ -12,7 +12,7 @@ import type { MediaKind } from './MediaKind'
  * @see `MediaInspector.inspectLibraryAsset`
  */
 export interface LibraryAssetInfo {
-  /** The identifier that was looked up. */
+  /** The identifier that was looked up, as passed in. */
   readonly id: string
   readonly kind: MediaKind
   /** Original file name, such as `IMG_0042.HEIC`. */

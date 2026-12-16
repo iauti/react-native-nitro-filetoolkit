@@ -7,7 +7,7 @@ final class HybridMediaInspector: HybridMediaInspectorSpec {
   // with maxConcurrentOperationCount if a gallery-wide batch needs a lower bound.
   private static let ioQueue = DispatchQueue(
     label: "com.margelo.nitro.mediameta.io",
-    qos: .utility,
+    qos: .userInitiated,
     attributes: .concurrent
   )
   private static let libraryQueue = DispatchQueue(
@@ -21,15 +21,15 @@ final class HybridMediaInspector: HybridMediaInspectorSpec {
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-      // One hop for the attributes and the C++ MP4/MOV reader, the common case.
-      let (file, container) = try await Self.ioQueue.perform {
+      // One hop reads the attributes and the details for images and MP4/MOV, the common cases.
+      let (file, fastDetails) = try await Self.ioQueue.perform {
         let file = try FileAttributes(url: url)
         let isImage = file.contentType?.conforms(to: .image) == true
-        return (file, isImage ? nil : MediaDetails.fromContainer(url))
+        return (file, isImage ? ImageMetadataReader.read(url) : MediaDetails.fromContainer(url))
       }
       let details: MediaDetails
-      if let container {
-        details = container
+      if let fastDetails {
+        details = fastDetails
       } else {
         details = try await MediaDetails.read(url, contentType: file.contentType, on: Self.ioQueue)
       }
@@ -54,7 +54,7 @@ final class HybridMediaInspector: HybridMediaInspectorSpec {
 
   func inspectLibraryAsset(id: String) throws -> Promise<LibraryAssetInfo?> {
     Promise.parallel(Self.libraryQueue) {
-      try LibraryAssetReader.read(localIdentifier: id)
+      try LibraryAssetReader.read(id: id)
     }
   }
 }

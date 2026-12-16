@@ -36,7 +36,8 @@ export interface MediaInspector
    *
    * `id` is a `PHAsset` local identifier on iOS and a MediaStore or photo
    * picker `content://` URI on Android — the same value a picker returns as
-   * the asset's id.
+   * the asset's id. iOS also accepts the `ph://<localIdentifier>` form that
+   * `expo-media-library` uses for `Asset.id`.
    *
    * Android also accepts the `com.android.providers.media.documents` URI
    * that the picker's document fallback returns.

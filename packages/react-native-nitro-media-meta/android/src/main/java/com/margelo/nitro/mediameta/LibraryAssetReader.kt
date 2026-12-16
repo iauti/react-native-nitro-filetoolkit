@@ -8,8 +8,9 @@ import android.provider.MediaStore
 import java.time.Instant
 
 /**
- * Reads a MediaStore or photo picker row; the file is never opened. Uses a
- * null projection because picker URIs reject MediaStore-only columns, and
+ * Reads a MediaStore or photo picker row; the file is never opened. MediaStore
+ * URIs on API 30+ ask for the columns below only; picker URIs and older APIs
+ * use a null projection because they reject columns they lack, and the reader
  * reads only the columns the row has.
  */
 internal object LibraryAssetReader {
@@ -19,10 +20,24 @@ internal object LibraryAssetReader {
   private const val ORIENTATION_LEFT = 270L
   private const val FAVORITE = 1L
 
+  /** Every column [read] uses; all exist in MediaStore's files table from API 30. */
+  private val MEDIA_STORE_COLUMNS = arrayOf(
+    MediaStore.MediaColumns.MIME_TYPE,
+    MediaStore.MediaColumns.ORIENTATION,
+    MediaStore.MediaColumns.WIDTH,
+    MediaStore.MediaColumns.HEIGHT,
+    MediaStore.MediaColumns.DISPLAY_NAME,
+    MediaStore.MediaColumns.SIZE,
+    MediaStore.MediaColumns.DURATION,
+    MediaStore.MediaColumns.DATE_TAKEN,
+    MediaStore.MediaColumns.DATE_MODIFIED,
+    MediaStore.MediaColumns.IS_FAVORITE,
+  )
+
   fun read(id: String, context: Context): LibraryAssetInfo? {
     val uri = mediaUri(Uri.parse(id), context)
     val cursor = try {
-      context.contentResolver.query(uri, null, null, null, null)
+      context.contentResolver.query(uri, projection(uri), null, null, null)
     } catch (error: SecurityException) {
       throw MediaMetaException.permission("no access to $uri; grant READ_MEDIA_* or use a photo picker URI", error)
     } catch (_: IllegalArgumentException) {
@@ -55,6 +70,12 @@ internal object LibraryAssetReader {
       )
     }
     return null
+  }
+
+  private fun projection(uri: Uri): Array<String>? {
+    val isMediaStoreRow = uri.authority == MediaStore.AUTHORITY &&
+      uri.pathSegments.firstOrNull()?.startsWith(MediaSource.PICKER_PATH_PREFIX) != true
+    return if (isMediaStoreRow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MEDIA_STORE_COLUMNS else null
   }
 
   /** Accepts MediaStore and picker URIs, and maps a media document URI to its MediaStore row. */

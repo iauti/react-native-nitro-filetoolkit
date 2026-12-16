@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 /// Reads a `PHAsset` row from the Photos database; the asset's file is never opened.
 enum LibraryAssetReader {
   private static let millisPerSecond = 1000.0
+  /// `expo-media-library` and React Native's camera roll prefix local identifiers with this scheme.
+  private static let photosUriPrefix = "ph://"
 
   /// The rendered file of an edited asset first, then the original: the asset's
   /// dimensions and duration describe the current (edited) version.
@@ -11,7 +13,9 @@ enum LibraryAssetReader {
     .fullSizePhoto, .fullSizeVideo, .photo, .video, .audio,
   ]
 
-  static func read(localIdentifier: String) throws -> LibraryAssetInfo? {
+  /// `id` is a local identifier, alone or as a `ph://` URI.
+  static func read(id: String) throws -> LibraryAssetInfo? {
+    let localIdentifier = id.hasPrefix(photosUriPrefix) ? String(id.dropFirst(photosUriPrefix.count)) : id
     let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     guard status == .authorized || status == .limited else {
       throw MediaMetaError.permission("photo library access is not granted")
@@ -22,7 +26,7 @@ enum LibraryAssetReader {
     let resource = primaryResource(of: asset)
     let hasDuration = asset.mediaType == .video || asset.mediaType == .audio
     return LibraryAssetInfo(
-      id: localIdentifier,
+      id: id,
       kind: MediaKind.fromPHAssetMediaType(asset.mediaType),
       name: resource?.originalFilename,
       mimeType: resource.flatMap { UTType($0.uniformTypeIdentifier)?.preferredMIMEType },

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": [
+    "mediameta"
+  ],
+  "ios": {
+    "iosModuleName": "NitroMediaMeta"
+  },
+  "android": {
+    "androidNamespace": [
+      "mediameta"
+    ],
+    "androidCxxLibName": "NitroMediaMeta"
+  },
+  "autolinking": {
+    "MediaInspector": {
+      "ios": {
+        "language": "swift",
+        "implementationClassName": "HybridMediaInspector"
+      },
+      "android": {
+        "language": "kotlin",
+        "implementationClassName": "HybridMediaInspector"
+      }
+    }
+  },
+  "ignorePaths": [
+    "**/node_modules"
+  ]
+}

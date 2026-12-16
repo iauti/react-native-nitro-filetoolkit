@@ -27,7 +27,8 @@ echo "Running release quality checks..."
 bun run check:ci
 
 for pkg in packages/*; do
-  [[ -d "$pkg" ]] || continue
+  # A package opts in to publication with its own .release-it.json.
+  [[ -f "$pkg/.release-it.json" ]] || continue
   echo "Releasing $pkg..."
   (cd "$pkg" && bun release "$@")
 done

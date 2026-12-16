@@ -1,0 +1,31 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// Directory-entry facts of a file: no bytes of the file are read.
+struct FileAttributes {
+  let name: String?
+  let byteSize: Double?
+  let modifiedAt: Date?
+  let contentType: UTType?
+
+  init(url: URL) throws {
+    let values: URLResourceValues
+    do {
+      values = try url.resourceValues(forKeys: [
+        .nameKey, .fileSizeKey, .contentModificationDateKey, .contentTypeKey, .isRegularFileKey,
+      ])
+    } catch let error as NSError where error.domain == NSCocoaErrorDomain
+      && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError) {
+      throw MediaMetaError.notFound(url.path)
+    } catch {
+      throw MediaMetaError.unreadable(error.localizedDescription)
+    }
+    guard values.isRegularFile == true else {
+      throw MediaMetaError.unreadable("not a regular file: \(url.path)")
+    }
+    name = values.name
+    byteSize = values.fileSize.map(Double.init)
+    modifiedAt = values.contentModificationDate
+    contentType = values.contentType ?? UTType(filenameExtension: url.pathExtension)
+  }
+}

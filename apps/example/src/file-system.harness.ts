@@ -205,6 +205,61 @@ describe('FileToolkit filesystem', () => {
     ).toBe(false);
   });
 
+  it('creates new files and never replaces an existing one', async () => {
+    const destination = files.location(
+      'temporary',
+      'file-toolkit-harness/create-new.txt',
+    );
+    const create = (text: string) =>
+      files.writeText({
+        destination,
+        text,
+        encoding: 'utf-8',
+        mode: 'create-new',
+        atomicity: 'required',
+        createParentDirectories: true,
+      });
+    expect((await create('first')).byteCount).toBe(5n);
+    await expect(create('second')).rejects.toThrow(
+      '[file-toolkit/invalid-operation]',
+    );
+
+    const streamed = files.location(
+      'temporary',
+      'file-toolkit-harness/create-new.bin',
+    );
+    const openWriter = () =>
+      files.openWriter({
+        destination: streamed,
+        mode: 'create-new',
+        atomicity: 'required',
+        createParentDirectories: true,
+      });
+    // Both writers open before the file exists, so the second one collides at commit.
+    const winner = await openWriter();
+    const loser = await openWriter();
+    await winner.write(new Uint8Array([1, 2, 3]).buffer);
+    await loser.write(new Uint8Array([9]).buffer);
+    expect((await winner.commit()).byteCount).toBe(3n);
+    await expect(loser.commit()).rejects.toThrow(
+      '[file-toolkit/invalid-operation]',
+    );
+    winner.close();
+    loser.close();
+
+    expect((await files.stat(destination))?.byteCount).toBe(5n);
+    expect((await files.stat(streamed))?.byteCount).toBe(3n);
+    const page = await files.list({
+      directory: testRoot,
+      recursive: false,
+      maxEntryCount: 100n,
+    });
+    expect(page.items.map(item => item.name).sort()).toEqual([
+      'create-new.bin',
+      'create-new.txt',
+    ]);
+  });
+
   it('canonicalizes Android content source schemes', () => {
     if (Platform.OS !== 'android') return;
 

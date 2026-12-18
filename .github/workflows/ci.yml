@@ -104,9 +104,10 @@ jobs:
           :app:assembleRelease
           -Pandroid.enableMinifyInReleaseBuilds=true
 
-      # C++ creates this class by name, so R8 removes it when its keep annotation is lost.
-      - name: Check that R8 keeps the media-meta inspector
+      # C++ creates these classes by name, so R8 removes them when a keep annotation is lost.
+      - name: Check that R8 keeps the Nitro entry classes
         working-directory: apps/example/android/app/build/outputs/apk/release
         run: |
           unzip -p app-release.apk 'classes*.dex' > "$RUNNER_TEMP/classes.dex"
           grep -aq 'Lcom/margelo/nitro/mediameta/HybridMediaInspector;' "$RUNNER_TEMP/classes.dex"
+          grep -aq 'Lcom/margelo/nitro/filetoolkit/HybridFileToolkitFactory;' "$RUNNER_TEMP/classes.dex"

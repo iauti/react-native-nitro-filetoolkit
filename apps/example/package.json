@@ -6,15 +6,21 @@
     "expo": "~57.0.20",
     "expo-constants": "~57.0.17",
     "expo-document-picker": "~57.0.1",
+    "expo-file-system": "~57.0.7",
+    "expo-image": "~57.0.5",
     "expo-linking": "~57.0.9",
+    "expo-media-library": "~57.0.6",
     "expo-router": "~57.0.19",
     "expo-splash-screen": "~57.0.8",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.3",
+    "expo-video": "~57.0.5",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-compressor": "1.16.0",
     "react-native-nitro-filetoolkit": "workspace:*",
+    "react-native-nitro-media-meta": "workspace:*",
     "react-native-nitro-modules": "0.37.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
@@ -37,7 +43,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "verify:structure": "node ./scripts/verify-example-structure.mjs",
-    "harness": "RN_HARNESS_DEBUG_USE_WATCHMAN=0 react-native-harness"
+    "harness": "RN_HARNESS_DEBUG_USE_WATCHMAN=0 react-native-harness",
+    "bench": "RN_HARNESS_DEBUG_USE_WATCHMAN=0 react-native-harness --config jest.bench.config.mjs"
   },
   "private": true
 }

@@ -104,14 +104,23 @@ internal object FileOperations {
     }
   }
 
+  /**
+   * Moves [staging] to [destination] and never replaces an existing file.
+   *
+   * Android does not let apps create hard links, so an exclusive create claims the name first
+   * and the rename then replaces that empty file. Until the rename, other readers can see it.
+   */
   fun installNew(staging: File, destination: File) {
-    try {
-      Os.link(staging.path, destination.path)
-      staging.delete()
+    val claimed = try {
+      destination.createNewFile()
     } catch (error: Exception) {
-      if (FileMetadataMapper().exists(destination)) {
-        throw FileToolkitException.invalidOperation("destination already exists", error)
-      }
+      throw FileToolkitException.invalidOperation("cannot create destination", error)
+    }
+    if (!claimed) throw FileToolkitException.invalidOperation("destination already exists")
+    try {
+      Os.rename(staging.path, destination.path)
+    } catch (error: Exception) {
+      destination.delete()
       throw FileToolkitException.invalidOperation("cannot create destination", error)
     }
   }

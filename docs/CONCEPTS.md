@@ -88,6 +88,9 @@ requires extra disk space and can overwrite changes made by another writer.
 installation step. Do not assume the same race protection for `copy` or `move`;
 those operations check for collisions before performing the mutation.
 
+On Android, this step first creates an empty destination to claim the name and then
+renames the finished file over it. Other readers can see the empty file for a moment.
+
 ## Bounded memory and native resources
 
 Byte counts, offsets, and entry counts are `bigint`: write `64n * 1024n`.

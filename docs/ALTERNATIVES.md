@@ -1,6 +1,6 @@
 # Alternatives
 
-[Documentation](README.md) · [Quick start](../README.md)
+[Documentation](README.md) · [Quick start](../packages/react-native-nitro-filetoolkit/README.md)
 
 Choose by the operations your app needs today. This comparison was reviewed
 against upstream documentation on **2026-09-22**. It is a capability guide, not

@@ -1,6 +1,6 @@
-# React Native Nitro File Toolkit
+# react-native-nitro-filetoolkit
 
-[![CI](https://github.com/iauti/react-native-nitro-filetoolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/iauti/react-native-nitro-filetoolkit/actions/workflows/ci.yml)
+[![CI](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml)
 [![npm](https://img.shields.io/npm/v/react-native-nitro-filetoolkit.svg)](https://www.npmjs.com/package/react-native-nitro-filetoolkit)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -20,8 +20,12 @@ operations. Byte counts and offsets use `bigint`.
 
 Downloads/uploads, ZIP archives, sharing, Photos/MediaStore integration, and
 React hooks are **not implemented**. Expo Go and web are not supported.
-See [alternatives](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/ALTERNATIVES.md) if you need those features today.
-There are no published comparative benchmarks in this repository.
+See [alternatives](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/ALTERNATIVES.md) if you need those features today.
+There are no published comparative benchmarks for the file APIs.
+
+To read media metadata (duration, size, codecs, capture date and location), use
+the sibling package
+[react-native-nitro-media-meta](https://github.com/iauti/react-native-nitro-toolkit/tree/HEAD/packages/react-native-nitro-media-meta#readme).
 
 ## Install
 
@@ -97,19 +101,19 @@ The `n` suffix is required because this API uses `bigint`, not `number`.
 
 `atomicity: 'required'` rejects if atomic installation is unavailable.
 `'preferred'` permits a non-atomic fallback that can remove the old destination
-before the new file is installed. See [write policies](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/CONCEPTS.md#write-policies).
+before the new file is installed. See [write policies](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/CONCEPTS.md#write-policies).
 
 ## Choose the next step
 
 | I want to… | Read |
 | --- | --- |
-| Choose a storage folder and understand URIs | [Locations and policies](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/CONCEPTS.md) |
-| Save JSON, import a picked document, or stream binary data | [Recipes](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/RECIPES.md) |
-| Find every method, option, and return type | [API reference](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/API.md) |
-| Compare with Expo FileSystem and other packages | [Alternatives](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/ALTERNATIVES.md) |
-| Replace an existing filesystem library | [Migration guide](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/MIGRATION.md) |
-| Fix setup or runtime errors | [Troubleshooting](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/docs/TROUBLESHOOTING.md) |
-| Try the native playground | [Example application](https://github.com/iauti/react-native-nitro-filetoolkit/blob/HEAD/apps/example/README.md) |
+| Choose a storage folder and understand URIs | [Locations and policies](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/CONCEPTS.md) |
+| Save JSON, import a picked document, or stream binary data | [Recipes](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/RECIPES.md) |
+| Find every method, option, and return type | [API reference](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/API.md) |
+| Compare with Expo FileSystem and other packages | [Alternatives](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/ALTERNATIVES.md) |
+| Replace an existing filesystem library | [Migration guide](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/MIGRATION.md) |
+| Fix setup or runtime errors | [Troubleshooting](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/TROUBLESHOOTING.md) |
+| Try the native playground | [Example application](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/apps/example/README.md) |
 
 ## What to know before using real data
 
@@ -126,7 +130,7 @@ before the new file is installed. See [write policies](https://github.com/iauti/
 
 ## Contributing
 
-See the [repository](https://github.com/iauti/react-native-nitro-filetoolkit)
+See the [repository](https://github.com/iauti/react-native-nitro-toolkit)
 for the example app, contribution instructions, release process, and roadmap.
 
 ## License

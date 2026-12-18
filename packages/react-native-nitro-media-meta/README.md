@@ -3,8 +3,9 @@
 Read photo, video and audio metadata in React Native without decoding the
 media. Built on [Nitro Modules](https://nitro.margelo.com).
 
-The package is not on npm yet. Until its first release, use it from this
-repository as a workspace package, next to `react-native-nitro-modules`.
+```bash
+npm install react-native-nitro-media-meta react-native-nitro-modules@0.37.1
+```
 
 Native code is included, so rebuild the app after installing. Android needs
 API 24 or higher. The package uses `java.time` for dates: below API 26, turn on

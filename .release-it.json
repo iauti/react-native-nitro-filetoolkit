@@ -13,13 +13,17 @@
     "releaseName": "v${version}"
   },
   "hooks": {
-    "after:bump": "bun install && git add package.json packages/react-native-nitro-filetoolkit/package.json apps/example/package.json bun.lock"
+    "after:bump": "bun install && git add package.json packages/react-native-nitro-filetoolkit/package.json packages/react-native-nitro-media-meta/package.json apps/example/package.json bun.lock"
   },
   "plugins": {
     "@release-it/bumper": {
       "out": [
         {
           "file": "packages/react-native-nitro-filetoolkit/package.json",
+          "path": "version"
+        },
+        {
+          "file": "packages/react-native-nitro-media-meta/package.json",
           "path": "version"
         },
         {

@@ -1,6 +1,6 @@
 {
   "name": "react-native-nitro-media-meta",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Read photo, video and audio metadata in React Native without decoding, powered by Nitro Modules",
   "type": "module",
   "main": "./lib/index.js",
@@ -68,15 +68,15 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iauti/react-native-nitro-filetoolkit.git",
+    "url": "git+https://github.com/iauti/react-native-nitro-toolkit.git",
     "directory": "packages/react-native-nitro-media-meta"
   },
   "author": "IAUTI Labs",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/iauti/react-native-nitro-filetoolkit/issues"
+    "url": "https://github.com/iauti/react-native-nitro-toolkit/issues"
   },
-  "homepage": "https://github.com/iauti/react-native-nitro-filetoolkit#readme",
+  "homepage": "https://github.com/iauti/react-native-nitro-toolkit/tree/main/packages/react-native-nitro-media-meta#readme",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

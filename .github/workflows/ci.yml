@@ -2,9 +2,8 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
+  # release.yml runs these checks on main before it publishes.
+  workflow_call:
 
 permissions:
   contents: read

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -38,10 +38,11 @@ test('preflight precedes publication, then root release; arguments stay intact',
   const args = ['patch', '--ci', '--github.releaseName=release with spaces']
   const result = release({ token: 'github-secret', ghToken: 'other-secret', args })
   assert.equal(result.status, 0, result.stderr)
-  assert.deepEqual(result.calls.map(({ args }) => args), [['run', 'check:ci'], ['release', ...args], ['run', 'release-it', ...args]])
+  assert.deepEqual(result.calls.map(({ args }) => args), [['run', 'check:ci'], ['release', ...args], ['release', ...args], ['run', 'release-it', ...args]])
   assert.equal(result.calls[0].cwd, root)
   assert.equal(result.calls[1].cwd, join(root, 'packages/react-native-nitro-filetoolkit'))
-  assert.equal(result.calls[2].cwd, root)
+  assert.equal(result.calls[2].cwd, join(root, 'packages/react-native-nitro-media-meta'))
+  assert.equal(result.calls[3].cwd, root)
   assert.ok(result.calls.every(({ token }) => token === 'github-secret'))
   assert.doesNotMatch(result.stdout + result.stderr, /github-secret|other-secret/)
 })
@@ -81,10 +82,44 @@ test('root and package retain separate release responsibilities', () => {
   for (const action of ['commit', 'tag', 'push']) assert.equal(pkg.git[action], false)
 })
 
-for (const [fail, count] of [['check', 1], ['package', 2], ['root', 3]]) {
+for (const [fail, count] of [['check', 1], ['package', 2], ['root', 4]]) {
   test(`${fail} failure stops subsequent steps`, () => {
     const result = release({ token: 'test-token', fail })
     assert.equal(result.status, 7)
     assert.equal(result.calls.length, count)
+  })
+}
+
+for (const [commit, expected] of [
+  ['docs: explain', ''],
+  ['chore: release-it update', ''],
+  ['fix: repair', '0.1.1'],
+  ['feat(media-meta): add', '0.2.0'],
+  ['feat!: remove', ''],
+]) {
+  test(`automatic version after "${commit}" is "${expected}"`, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'next-version-'))
+    const git = (...args) => {
+      const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+    }
+    try {
+      writeFileSync(join(dir, 'package.json'), '{"name":"t","version":"0.1.0","private":true}')
+      const { plugins, git: gitOptions, npm } = JSON.parse(readFileSync(join(root, '.release-it.json'), 'utf8'))
+      delete plugins['@release-it/bumper']
+      writeFileSync(join(dir, '.release-it.json'), JSON.stringify({ plugins, git: gitOptions, npm }))
+      symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'))
+      git('init', '-q')
+      git('remote', 'add', 'origin', dir)
+      git('add', 'package.json')
+      git('commit', '-qm', 'chore: release 0.1.0')
+      git('tag', 'v0.1.0')
+      git('commit', '-qm', commit, '--allow-empty')
+      const result = spawnSync(join(root, 'scripts/next-version.sh'), [], { cwd: dir, encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(result.stdout.trim(), expected, result.stderr)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 }

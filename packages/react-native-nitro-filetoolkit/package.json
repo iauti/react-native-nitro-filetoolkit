@@ -57,21 +57,20 @@
     "filesystem",
     "file-system",
     "file-io",
-    "download",
-    "upload",
     "ios",
     "android"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iauti/react-native-nitro-filetoolkit.git"
+    "url": "git+https://github.com/iauti/react-native-nitro-toolkit.git",
+    "directory": "packages/react-native-nitro-filetoolkit"
   },
   "author": "IAUTI Labs",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/iauti/react-native-nitro-filetoolkit/issues"
+    "url": "https://github.com/iauti/react-native-nitro-toolkit/issues"
   },
-  "homepage": "https://github.com/iauti/react-native-nitro-filetoolkit#readme",
+  "homepage": "https://github.com/iauti/react-native-nitro-toolkit/tree/main/packages/react-native-nitro-filetoolkit#readme",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

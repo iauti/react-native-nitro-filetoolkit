@@ -22,10 +22,37 @@ that the toolkit does not yet implement.
 | `copyFile` / `moveFile` | `copy(...)` / `move(...)` | Explicit collision/atomicity; returns destination metadata |
 | `unlink` / `delete` | `remove(...)` | Explicit recursive and missing-entry policies |
 | Base64 binary I/O | `openReader()` / `openWriter()` | `ArrayBuffer` chunks; close handles and commit writers |
-| Downloads, uploads, ZIP, or sharing | Keep a separate integration | These APIs are not available here |
+| Downloads, uploads, ZIP, sharing, cookies, or saving to Photos | Keep a separate integration | These APIs are not available here; see the list below |
 
 Do not automatically prepend `file://` to arbitrary input. Let a picker supply
 a valid URI or construct app-owned locations with `location()`.
+
+## What `rn-file-toolkit` has that this toolkit does not
+
+Compared with [rn-file-toolkit](https://github.com/chavan-labs/rn-file-toolkit)
+1.0.15 on **2026-12-18**. "Missing" means that you must keep another library for it.
+
+| `rn-file-toolkit` | Here |
+| --- | --- |
+| `fs.exists`, `stat`, `readFile`, `writeFile`, `appendFile`, `copyFile`, `moveFile`, `deleteFile`, `mkdir`, `ls`, `df`, `hash` (text files) | Available; see the table above. `df` is `getDiskSpace()` |
+| `getCachedFiles`, `clearCache` | `list()` on `root('cache')`, and `clearManagedDirectory()` |
+| `session` (a list of files to delete together, in memory) | Put the files in one folder and `remove()` it with `recursive: true` |
+| `base64` in `readFile`, `writeFile`, `appendFile`; `saveBase64AsFile` | Missing. Use `ArrayBuffer` chunks with `openReader()` and `openWriter()` |
+| `download`: progress, pause, resume, cancel, retry, checksum, background, Android notification | Missing |
+| `getBackgroundDownloads`, `onDownloadComplete`, `onDownloadError`, `onDownloadRetry` | Missing |
+| `setQueueOptions`, `getQueueStatus` (download queue with priorities) | Missing |
+| `upload` (multipart) and `onUploadProgress` | Missing |
+| `useDownload` hook | Missing |
+| `urlToBase64` | Missing |
+| `zip`, `unzip` | Missing |
+| `shareFile`, `openFile` | Missing |
+| `saveToMediaStore` (Photos and MediaStore) | Missing |
+| `getCookies`, `clearCookies` | Missing |
+
+This toolkit adds streaming reads and writes, atomic writes, collision policies,
+paged listing, UTF-16 text, SHA-512, import of picker sources, and, in
+[react-native-nitro-media-meta](../packages/react-native-nitro-media-meta/README.md),
+media metadata.
 
 ## Existing toolkit consumers
 

@@ -29,6 +29,12 @@ bun run check:ci
 for pkg in packages/*; do
   # A package opts in to publication with its own .release-it.json.
   [[ -f "$pkg/.release-it.json" ]] || continue
+  # A second run after a partial failure skips the packages that npm already has.
+  name="$(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$pkg/package.json")"
+  if [[ "${1:-}" =~ ^[0-9]+\. ]] && npm view "$name@$1" version 2>/dev/null | grep -q .; then
+    echo "$name@$1 is already on npm."
+    continue
+  fi
   echo "Releasing $pkg..."
   (cd "$pkg" && bun release "$@")
 done

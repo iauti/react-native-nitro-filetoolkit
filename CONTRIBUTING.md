@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for improving React Native Nitro File Toolkit. Keep changes focused,
+Thanks for improving React Native Nitro Toolkit. Keep changes focused,
 typed, and consistent across iOS and Android.
 
 ## Set up the repository
@@ -12,8 +12,8 @@ Requirements:
 - Xcode for iOS work or Android Studio/JDK for Android work
 
 ```bash
-git clone https://github.com/iauti/react-native-nitro-filetoolkit.git
-cd react-native-nitro-filetoolkit
+git clone https://github.com/iauti/react-native-nitro-toolkit.git
+cd react-native-nitro-toolkit
 bun install --frozen-lockfile
 bun run check:ci
 ```

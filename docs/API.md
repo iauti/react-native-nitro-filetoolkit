@@ -1,6 +1,6 @@
 # Filesystem API reference
 
-[Documentation](README.md) · [Quick start](../README.md) · [Recipes](RECIPES.md)
+[Documentation](README.md) · [Quick start](../packages/react-native-nitro-filetoolkit/README.md) · [Recipes](RECIPES.md)
 
 The runtime export is `FileToolkit`. Call `FileToolkit.getFileSystem(): FileSystem`
 to obtain the cached native filesystem. The factory is created when the module

@@ -17,7 +17,6 @@ npm whoami >/dev/null 2>&1 || npm login
 gh api --method PUT "repos/$repository/environments/npm" --silent
 
 for pkg in packages/*; do
-  [[ -f "$pkg/.release-it.json" ]] || continue
   name="$(node -p "require('./$pkg/package.json').name")"
   if ! npm view "$name" version >/dev/null 2>&1; then
     echo "Publishing the first version of $name..."

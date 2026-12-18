@@ -13,18 +13,18 @@
     "check:generated": "bun run specs && git diff --exit-code -- packages/react-native-nitro-filetoolkit/nitrogen packages/react-native-nitro-media-meta/nitrogen",
     "lint": "bun run --cwd packages/react-native-nitro-filetoolkit lint-ci && bun run --cwd packages/react-native-nitro-media-meta lint-ci && bun run --cwd apps/example lint",
     "package:check": "bun run build && node scripts/validate-package.mjs",
-    "release": "./scripts/release.sh",
-    "release-it": "release-it",
+    "release": "changeset publish",
     "specs": "bun run --cwd packages/react-native-nitro-filetoolkit specs && bun run --cwd packages/react-native-nitro-media-meta specs",
     "test": "bun run --cwd packages/react-native-nitro-filetoolkit test && bun run --cwd packages/react-native-nitro-media-meta test",
     "test:community": "node --test tests/community-files.test.mjs",
-    "test:release": "node --test tests/release-script.test.mjs tests/typescript-build.test.mjs",
-    "typecheck": "bun run --cwd packages/react-native-nitro-filetoolkit typecheck && bun run --cwd packages/react-native-nitro-media-meta typecheck"
+    "test:release": "node --test tests/typescript-build.test.mjs",
+    "typecheck": "bun run --cwd packages/react-native-nitro-filetoolkit typecheck && bun run --cwd packages/react-native-nitro-media-meta typecheck",
+    "changeset": "changeset",
+    "version": "changeset version && bun install --lockfile-only"
   },
   "devDependencies": {
-    "@release-it/bumper": "^8.0.0",
-    "@release-it/conventional-changelog": "^12.0.0",
-    "release-it": "^21.0.0",
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.1.0",
     "yaml": "^2.9.0"
   },
   "patchedDependencies": {

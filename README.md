@@ -1,6 +1,6 @@
 # React Native Nitro Toolkit
 
-[![CI](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml)
+[![CI](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Native packages for working with files and media in React Native on **iOS and
@@ -82,8 +82,9 @@ bun run --cwd apps/example ios
 # Or: bun run --cwd apps/example android
 ```
 
-Both packages share one version. A merge to `main` with a `feat:`, `fix:` or
-`perf:` commit releases them; see [Releasing](docs/RELEASING.md).
+A change to a package ships with a changeset (`bun run changeset`). The packages
+share one version and are published to npm with trusted publishing; see
+[Releasing](docs/RELEASING.md).
 
 Missing compared with `rn-file-toolkit`, the library that this project started
 from: downloads, uploads, ZIP, sharing, saving to Photos and cookies. See the

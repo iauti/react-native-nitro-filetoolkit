@@ -1,6 +1,6 @@
 # react-native-nitro-filetoolkit
 
-[![CI](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/release.yml)
+[![CI](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/iauti/react-native-nitro-toolkit/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/react-native-nitro-filetoolkit.svg)](https://www.npmjs.com/package/react-native-nitro-filetoolkit)
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 

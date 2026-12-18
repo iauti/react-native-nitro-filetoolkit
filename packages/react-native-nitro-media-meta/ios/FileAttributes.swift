@@ -17,11 +17,18 @@ struct FileAttributes {
     } catch let error as NSError where error.domain == NSCocoaErrorDomain
       && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError) {
       throw MediaMetaError.notFound(url.path)
+    } catch let error as NSError where error.domain == NSCocoaErrorDomain
+      && error.code == NSFileReadNoPermissionError {
+      throw MediaMetaError.permission("no read access to \(url.path)")
     } catch {
       throw MediaMetaError.unreadable(error.localizedDescription)
     }
     guard values.isRegularFile == true else {
       throw MediaMetaError.unreadable("not a regular file: \(url.path)")
+    }
+    // The attributes can be readable when the bytes are not.
+    guard FileManager.default.isReadableFile(atPath: url.path) else {
+      throw MediaMetaError.permission("no read access to \(url.path)")
     }
     name = values.name
     byteSize = values.fileSize.map(Double.init)

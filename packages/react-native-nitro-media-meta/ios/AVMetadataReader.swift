@@ -4,8 +4,8 @@ import AVFoundation
 /// the header (the `moov` atom for MP4/MOV) and never decodes samples.
 enum AVMetadataReader {
   private static let millisPerSecond = 1000.0
-  private static let degreesPerHalfTurn = 180.0
-  private static let degreesPerTurn = 360
+  private static let degreesPerQuarterTurn = 90.0
+  private static let quarterTurnsPerTurn = 4
 
   static func read(_ url: URL) async throws -> MediaDetails {
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
@@ -22,7 +22,7 @@ enum AVMetadataReader {
       bitRate += dataRate
       let codecTag = formats.first.map { CMFormatDescriptionGetMediaSubType($0).fourCCString }
       if mediaType == .video, details.video == nil {
-        details.video = try await videoInfo(track, codecTag: codecTag)
+        details.video = try await videoInfo(track, format: formats.first, codecTag: codecTag)
       } else if mediaType == .audio, details.audio == nil {
         details.audio = audioInfo(formats.first, codecTag: codecTag)
       }
@@ -49,14 +49,19 @@ enum AVMetadataReader {
     return details
   }
 
-  private static func videoInfo(_ track: AVAssetTrack, codecTag: String?) async throws -> VideoTrackInfo {
+  private static func videoInfo(
+    _ track: AVAssetTrack, format: CMFormatDescription?, codecTag: String?
+  ) async throws -> VideoTrackInfo {
     let (size, transform, frameRate) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
-    let radians = atan2(Double(transform.b), Double(transform.a))
-    let degrees = (Int((radians * degreesPerHalfTurn / .pi).rounded()) + degreesPerTurn) % degreesPerTurn
+    // From c and d, which a horizontal mirror does not change; same rule as the C++ reader.
+    let quarterTurns = Int((atan2(-Double(transform.c), Double(transform.d)) / (.pi / 2)).rounded())
+    let rotation = (quarterTurns + quarterTurnsPerTurn) % quarterTurnsPerTurn
+    // `naturalSize` has the pixel aspect ratio applied; the sample description has the encoded size.
+    let encoded = format.map(CMVideoFormatDescriptionGetDimensions)
     return VideoTrackInfo(
-      width: Double(size.width),
-      height: Double(size.height),
-      rotationDegrees: Double(degrees),
+      width: encoded.map { Double($0.width) } ?? Double(size.width),
+      height: encoded.map { Double($0.height) } ?? Double(size.height),
+      rotationDegrees: Double(rotation) * degreesPerQuarterTurn,
       frameRate: frameRate > 0 ? Double(frameRate) : nil,
       codec: codecTag.map(VideoCodec.fromFourCC) ?? .other,
       codecTag: codecTag

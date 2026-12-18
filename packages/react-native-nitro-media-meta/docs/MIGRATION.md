@@ -104,7 +104,9 @@ value.
 
 That package is an older bridge module. Its `get(path)`
 reads with AVFoundation / `MediaMetadataRetriever` and can return a
-thumbnail. Map its `duration`, `width`, `height` and tag keys to `durationMs`,
-`video.width`/`video.height` and `tags`. This package does not make
+thumbnail. Map its `duration`, `width` and `height` to `durationMs` and
+`video.width`/`video.height`, and its `title`, `artist`, `album`, `make`, `model`
+and `software` keys to `tags`. Its other tags, such as copyright, publisher,
+language, genre and comment, have no equivalent here. This package does not make
 thumbnails; use `expo-video-thumbnails` or `react-native-compressor`'s
 `createVideoThumbnail`.

@@ -1,7 +1,7 @@
 /**
  * expo-file-system vs react-native-nitro-filetoolkit, and react-native-compressor
- * getVideoMetaData vs react-native-nitro-media-meta, on the operations the
- * OneMimir upload pipeline performs. Writes results to documents/bench-results.json.
+ * getVideoMetaData vs react-native-nitro-media-meta, on the operations of a
+ * media upload: check, copy and delete files, and read a video's header. Writes results to documents/bench-results.json.
  *
  * Run with `bun run bench -- --harnessRunner <ios|android>`.
  *
@@ -17,7 +17,7 @@ import { FileToolkit } from 'react-native-nitro-filetoolkit';
 import { MediaMeta } from 'react-native-nitro-media-meta';
 
 import { clipMp4Base64 } from '../fixtures/media-fixtures';
-import { bench, type BenchResult } from './benchmark';
+import { bench, compare, type BenchResult } from './benchmark';
 
 const MIB = 1024 * 1024;
 const LARGE_FILE_BYTES = 256 * MIB;
@@ -137,15 +137,23 @@ describe('file system: expo-file-system vs filetoolkit', () => {
 describe('video metadata: react-native-compressor vs media-meta', () => {
   it('0.5 s 64×48 clip', async () => {
     const path = toPath(clip.uri);
-    await record(bench('metadata clip · compressor', METADATA_RUNS, () => getVideoMetaData(path)));
-    await record(bench('metadata clip · media-meta', METADATA_RUNS, () => MediaMeta.inspect(path)));
+    results.push(
+      ...(await compare(METADATA_RUNS, [
+        { name: 'metadata clip · compressor', operation: () => getVideoMetaData(path) },
+        { name: 'metadata clip · media-meta', operation: () => MediaMeta.inspect(path) },
+      ])),
+    );
   });
 
   it('pushed large video, when present', async () => {
     if ((await files.stat(pushedVideo)) == null) return;
     const path = toPath(pushedVideo.uri);
-    await record(bench('metadata large · compressor', METADATA_RUNS, () => getVideoMetaData(path)));
-    await record(bench('metadata large · media-meta', METADATA_RUNS, () => MediaMeta.inspect(path)));
+    results.push(
+      ...(await compare(METADATA_RUNS, [
+        { name: 'metadata large · compressor', operation: () => getVideoMetaData(path) },
+        { name: 'metadata large · media-meta', operation: () => MediaMeta.inspect(path) },
+      ])),
+    );
     // Both must agree on what the upload policy reads.
     const [legacy, next] = [await getVideoMetaData(path), await MediaMeta.inspect(path)];
     expect(Math.round(next.durationMs ?? 0) / 1000).toBeCloseTo(legacy.duration, 0);

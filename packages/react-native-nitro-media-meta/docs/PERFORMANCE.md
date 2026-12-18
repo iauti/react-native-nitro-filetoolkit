@@ -27,10 +27,14 @@ the codec tags, the frame rate, the bit rate, the creation time and the
 ISO 6709 location from `moov`.
 
 The reader returns nothing when it is not sure. Examples are fragmented MP4
-(`moof`), a damaged or truncated header, and a `moov` box larger than its
-limit (256 MB). Then the platform reader runs, so the result is the same, only
-slower. iOS and Android compile the same source, so both platforms return
-the same values for the same file.
+(`moof`), a damaged or truncated header, an unknown duration, more than 64
+tracks, and a `moov` box larger than 32 MB. The limits keep a hostile file from
+using much memory. Then the platform reader runs. It is slower, and it returns
+less on Android: no `codecTag`, `make`, `model` or `software`. Its `bitRate` is
+the platform's estimate.
+
+iOS and Android compile the same source, so both platforms return the same
+values for the same file when this reader reads it.
 
 `tests/cpp/IsoBmffReaderTest.cpp` runs the reader with AddressSanitizer and
 UndefinedBehaviorSanitizer on the fixtures and on damaged copies of them
@@ -38,26 +42,35 @@ UndefinedBehaviorSanitizer on the fixtures and on damaged copies of them
 
 ### Threads
 
-- **iOS:** One hop to a concurrent queue (QoS `userInitiated`) reads the
-  attributes and then the C++ reader or ImageIO. Only the fallback to
-  AVFoundation makes a second hop, and AVFoundation loads asynchronously.
-  Library reads (`inspectLibraryAsset`) run on one serial queue.
-- **Android:** Every call runs on a pool of 4 threads.
+- **iOS:** One hop to a queue that runs 4 reads at a time (QoS
+  `userInitiated`) reads the attributes and then the C++ reader or ImageIO.
+  Only the fallback to AVFoundation leaves this queue: AVFoundation loads
+  asynchronously on its own threads, without this limit. Library reads
+  (`inspectLibraryAsset`) run one at a time on their own queue.
+- **Android:** Local files and MediaStore files run on 4 threads, `content://`
+  files from other apps and from the photo picker on 4 other threads, and
+  library reads on 2. A provider that does not answer cannot block the
+  other two.
 
 `Promise.all` over a full gallery does not start one thread per file. The
-reads queue on the pool.
+calls wait for a free thread.
 
 ## Measured times
 
-All times are the median of 30 runs, in milliseconds, measured from
-JavaScript. Each run waits for the Promise. "Cold" rows use a new copy of
-the file for each run, so no reader gets a cached decode. These numbers
-come from simulators and emulators on a shared development Mac, so treat
-them as ratios, not as absolute device times.
+All times are medians in milliseconds, measured from JavaScript. Each run waits
+for the Promise. A row has 30 runs, and a "new copy" row has 10. The readers of
+one file alternate: each does half of its runs in the first round and half in a
+second round in reverse order, so that warm-up does not favour one of them.
+
+These numbers come from a simulator and an emulator on a shared development Mac.
+The same row changed by up to 3× between runs, and all readers moved together.
+Use the numbers as ratios inside one table, not as device times. iOS cells from
+`expo-vs-media-meta.bench.ts` give two runs.
 
 - **iOS:** iPhone 16 Pro simulator, iOS 18.5, build with `-Os` for C++ and
   `-O` for Swift.
-- **Android:** arm64 emulator, API 33, debug build.
+- **Android:** arm64 emulator, API 33, debug build, so the Kotlin code is not
+  optimized.
 
 ### Video files
 
@@ -65,49 +78,50 @@ From `expo-vs-media-meta.bench.ts`:
 
 | Read | iOS | Android |
 | --- | ---: | ---: |
-| `expo-video`: player until `sourceLoad`, 0.5 s clip | 17.6 | 15.6 |
-| **media-meta `inspect`, 0.5 s clip** | **0.27** | **0.56** |
-| `expo-video`, 76 MB video | 18.7 | 15.6 |
-| **media-meta `inspect`, 76 MB video** | **0.27** | **0.42** |
+| `expo-video`: player until `sourceLoad`, 0.5 s clip | 17.9–18.2 | 15.8 |
+| media-meta `inspect`, 0.5 s clip | 1.1–1.5 | 0.46 |
+| `expo-video`, 76 MB video | 17.8–18.6 | 16.6 |
+| media-meta `inspect`, 76 MB video | 0.8–1.5 | 0.43 |
 
 From `fs-and-meta.bench.ts`, a separate run:
 
 | Read | iOS | Android |
 | --- | ---: | ---: |
-| `react-native-compressor` `getVideoMetaData`, 0.5 s clip | 1.35 | 50.2 |
-| **media-meta `inspect`, 0.5 s clip** | **0.67** | **2.61** |
-| `react-native-compressor`, 76 MB video | 1.40 | 83.1 |
-| **media-meta `inspect`, 76 MB video** | **0.88** | **5.97** |
-
-Compare rows only within one table. The two runs had different load on the
-machine.
+| `react-native-compressor` `getVideoMetaData`, 0.5 s clip | 2.94 | 5.41 |
+| media-meta `inspect`, 0.5 s clip | 0.38 | 0.43 |
+| `react-native-compressor`, 76 MB video | 3.73 | 13.6 |
+| media-meta `inspect`, 76 MB video | 1.03 | 0.50 |
 
 ### Image files
 
 | Read | iOS | Android |
 | --- | ---: | ---: |
-| `expo-image` `Image.loadAsync`, 16×8 JPEG | 1.34 | 1.40 |
-| `react-native-compressor` `getImageMetaData`, 16×8 JPEG | 1.11 | 1.91 |
-| **media-meta `inspect`, 16×8 JPEG** | **0.70** | **2.63** |
-| `expo-image`, 12 MP JPEG, cold | 73.6 | 82.8 |
-| `react-native-compressor`, 12 MP JPEG, cold | 0.82 | 0.94 |
-| **media-meta `inspect`, 12 MP JPEG, cold** | **0.51** | **0.39** |
+| `expo-image` `Image.loadAsync`, 16×8 JPEG | 1.6–1.9 | 1.12 |
+| `react-native-compressor` `getImageMetaData`, 16×8 JPEG | 0.8–2.2 | 1.45 |
+| media-meta `inspect`, 16×8 JPEG | 2.1–3.5 | 1.55 |
+| `expo-image`, 12 MP JPEG, new copy | 72–86 | 91.8 |
+| `react-native-compressor`, 12 MP JPEG, new copy | 0.6–0.8 | 1.83 |
+| media-meta `inspect`, 12 MP JPEG, new copy | 0.6–0.7 | 0.64 |
+
+A "new copy" row reads a fresh copy of the file in each run, so no reader gets an
+image it decoded before. The copy stays in the system's page cache, so the row
+does not measure a read from storage.
 
 `expo-image` decodes the full image to learn its size, so its cost grows
-with the pixel count. The two header readers do not. On Android, the small
-JPEG rows are within the emulator noise: media-meta measured between 1.3 and
-3.1 ms over three runs.
+with the pixel count. The two header readers do not. For a very small image there
+is almost nothing to decode, and media-meta is not faster: in one of the two iOS
+runs it was the slowest of the three.
 
 ### Library assets
 
 | Read | iOS | Android |
 | --- | ---: | ---: |
-| `expo-media-library` `getInfo` + `getLocation`, clip | 5.05 | 3.03 |
-| **media-meta `inspectLibraryAsset`, clip** | **4.91** | **5.10** |
-| `expo-media-library`, 76 MB video | 7.22 | 3.89 |
-| **media-meta, 76 MB video** | **4.53** | **4.46** |
-| `expo-media-library`, 12 MP photo | 64.8 | 4.56 |
-| **media-meta, 12 MP photo** | **4.35** | **4.52** |
+| `expo-media-library` `getInfo` + `getLocation`, clip | 5.3–5.6 | 3.33 |
+| media-meta `inspectLibraryAsset`, clip | 5.2–5.4 | 2.97 |
+| `expo-media-library`, 76 MB video | 7.0–8.1 | 3.63 |
+| media-meta, 76 MB video | 4.3–5.2 | 2.97 |
+| `expo-media-library`, 12 MP photo | 67 | 3.49 |
+| media-meta, 12 MP photo | 4.2–5.1 | 3.07 |
 
 Both packages query the same Photos or MediaStore row, so most rows are
 level. On iOS, `getInfo` also returns a file URI. For a photo, it gets that

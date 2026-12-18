@@ -26,7 +26,13 @@ export interface MediaInspector
    * - `[media-meta/invalid-uri]` when `uri` is not an accepted form.
    * - `[media-meta/not-found]` when nothing exists at `uri`.
    * - `[media-meta/permission]` when the app may not read `uri`.
-   * - `[media-meta/unreadable]` when the file exists but cannot be opened or parsed.
+   * - `[media-meta/unreadable]` when the file is not a regular file, or its type
+   *   says audio or video but its header cannot be parsed. A damaged image and a
+   *   file that is not media resolve with `kind: 'unknown'` instead.
+   * - `[media-meta/timeout]` on Android when a content provider does not open the
+   *   file in 60 seconds.
+   * - `[media-meta/unavailable]` on Android when the React Native context does
+   *   not exist yet.
    */
   inspect(uri: string): Promise<MediaInfo>
 
@@ -43,11 +49,15 @@ export interface MediaInspector
    * that the picker's document fallback returns.
    *
    * Resolves `undefined` when the library has no such asset. Rejects with:
-   * - `[media-meta/invalid-uri]` on Android when `id` is not a media URI.
+   * - `[media-meta/invalid-uri]` on Android when `id` is not a media URI, or
+   *   MediaStore has no table for it.
    * - `[media-meta/permission]` when the app cannot read the library. Photo
    *   picker URIs on Android need no permission. With limited access
    *   ("Selected photos"), assets outside the selection reject with this too
    *   on Android and resolve `undefined` on iOS.
+   * - `[media-meta/unreadable]` on Android when the library does not answer.
+   * - `[media-meta/unavailable]` on Android when the React Native context does
+   *   not exist yet.
    */
   inspectLibraryAsset(id: string): Promise<LibraryAssetInfo | undefined>
 }

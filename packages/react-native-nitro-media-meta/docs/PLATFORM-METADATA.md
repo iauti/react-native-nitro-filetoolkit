@@ -291,6 +291,11 @@ Gotchas:
 
 ## 10. Cross-platform common denominator
 
+> These are the research notes from before the package was written. Section 10
+> is a proposal, not the API. `getLocation()` with a status, `hdr`, `isLocal`,
+> thumbnails, hashes and `ensureLocal()` are not built. See the
+> [API reference](API.md) for what the package returns.
+
 ### 10a. A/B fields available on both platforms → one typed `MediaMetadata`
 
 | Field | iOS source (cost) | Android source (cost) | Notes |

@@ -19,9 +19,16 @@ class MetadataParsersTest {
       TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
       assertEquals(Instant.parse("2024-05-01T12:30:00Z"), MetadataDates.parseExif("2024:05:01 12:30:00", null))
       assertEquals(Instant.parse("2024-05-01T12:30:00Z"), MetadataDates.parseExif("2024:05:01 12:30:00", "bogus"))
+      assertEquals(Instant.parse("2024-05-01T12:30:00Z"), MetadataDates.parseExif("2024:05:01 12:30:00", "+99:99"))
     } finally {
       TimeZone.setDefault(saved)
     }
+  }
+
+  @Test
+  fun exifDateDropsPlaceholders() {
+    assertNull(MetadataDates.parseExif("1970:01:01 00:00:00", "+00:00"))
+    assertNull(MetadataDates.parseExif("0000:00:00 00:00:00", null))
   }
 
   @Test

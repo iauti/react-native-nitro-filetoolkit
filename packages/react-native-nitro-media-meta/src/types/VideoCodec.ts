@@ -1,6 +1,6 @@
 /**
  * The compression format of a video track. `'other'` means the format is not
- * listed here or could not be read; `VideoTrackInfo.codecTag` holds the raw value
+ * listed here or could not be read; `VideoTrackInfo.codecTag` holds the code
  * when there is one.
  *
  * @see `VideoTrackInfo.codec`

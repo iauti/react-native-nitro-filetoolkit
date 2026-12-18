@@ -40,3 +40,16 @@ export async function existsOnDisk(
     throw error
   }
 }
+
+export function shouldRetry(code: MediaMetaErrorCode): boolean {
+  switch (code) {
+    case 'timeout':
+    case 'unavailable':
+      return true
+    case 'invalid-uri':
+    case 'not-found':
+    case 'permission':
+    case 'unreadable':
+      return false
+  }
+}

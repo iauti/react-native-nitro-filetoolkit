@@ -11,6 +11,7 @@ add_library(${PACKAGE_NAME} SHARED
         src/main/cpp/JContainerReader.cpp
         ../cpp/ContainerMediaInfo.cpp
         ../cpp/IsoBmffReader.cpp
+        ../cpp/MetadataText.cpp
 )
 
 # Add Nitrogen specs :)

@@ -1,11 +1,12 @@
 #include "IsoBmffReader.hpp"
 
+#include "MetadataText.hpp"
+
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <numbers>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -39,8 +40,12 @@ constexpr uint32_t kMeta = fourcc("meta");
 constexpr uint32_t kKeys = fourcc("keys");
 constexpr uint32_t kIlst = fourcc("ilst");
 constexpr uint32_t kData = fourcc("data");
+constexpr uint32_t kLoci = fourcc("loci");
 constexpr uint32_t kWave = fourcc("wave");
 constexpr uint32_t kEsds = fourcc("esds");
+constexpr uint32_t kAlac = fourcc("alac");
+constexpr uint32_t kDfLa = fourcc("dfLa");
+constexpr uint32_t kSrat = fourcc("srat");
 constexpr uint32_t kVide = fourcc("vide");
 constexpr uint32_t kSoun = fourcc("soun");
 constexpr uint32_t kMdta = fourcc("mdta");
@@ -74,24 +79,37 @@ constexpr size_t kAudioSampleEntryV1Extra = 16;
 constexpr size_t kAudioSampleEntryV2Extra = 36;
 constexpr int kMaxTopLevelBoxes = 4096;
 /// A `moov` larger than this is not read; the platform reader handles the file.
-constexpr uint64_t kMaxMoovBytes = 256ull << 20;
+constexpr uint64_t kMaxMoovBytes = 32ull << 20;
+/// Limits on a hostile `moov`: each parsed track or key costs far more memory than its box.
+constexpr size_t kMaxTracks = 64;
+constexpr size_t kMaxMetadataKeys = 1024;
 constexpr double kSecondsFrom1904To1970 = 2082844800.0;
 /// Containers without a date store 1904-01-01 or 1970-01-01; anything before 1971 is a placeholder.
 constexpr double kEarliestRealDateMs = 365.0 * 24 * 3600 * 1000;
+/// 10000-01-01: later values are damage, and the platform date types cannot hold all of them.
+constexpr double kLatestRealDateMs = 253402300800000;
 constexpr double kMillisPerSecond = 1000.0;
 constexpr double kFixed16 = 65536.0;
 constexpr int kDataTypeUtf8 = 1;
-constexpr double kMaxLatitude = 90;
-constexpr double kMaxLongitude = 180;
 constexpr uint8_t kEsDescriptorTag = 0x03;
 constexpr uint8_t kDecoderConfigTag = 0x04;
+constexpr uint8_t kDecoderSpecificInfoTag = 0x05;
+constexpr uint32_t kTrackEnabledFlag = 0x000001;
+/// QuickTime language codes below this are Macintosh languages; the text is then not UTF-8 by definition.
+constexpr uint16_t kFirstIsoLanguageCode = 0x400;
+/// The sample entry holds the rate as 16.16 fixed point, so it cannot state a higher one.
+constexpr double kMaxEntrySampleRate = 65535;
 
-/// Bounds-checked big-endian reads over a byte range.
+/// Thrown for a header this reader must not guess about; `readHeader` returns nullopt.
+struct Unsupported {};
+
+/// Big-endian reads over a byte range. Check `has` first; it takes 64-bit values because
+/// box sizes do, and `size_t` has 32 bits on armeabi-v7a and x86.
 struct Bytes {
   const uint8_t* data = nullptr;
   size_t size = 0;
 
-  bool has(size_t offset, size_t count) const { return offset <= size && count <= size - offset; }
+  bool has(uint64_t offset, uint64_t count) const { return offset <= size && count <= size - offset; }
   uint8_t u8(size_t at) const { return data[at]; }
   uint16_t u16(size_t at) const { return uint16_t(data[at] << 8 | data[at + 1]); }
   uint32_t u32(size_t at) const {
@@ -106,25 +124,32 @@ struct Box {
   Bytes payload;
 };
 
-/// Calls `visit` for each child box in `bytes`; stops at the first malformed header.
+/// Calls `visit` for each child box in `bytes`. Returns false at the first malformed header.
 template <typename Visit>
-void forEachBox(Bytes bytes, Visit&& visit) {
+bool forEachBox(Bytes bytes, Visit&& visit) {
   size_t offset = 0;
   while (bytes.has(offset, kBoxHeaderSize)) {
     uint64_t size = bytes.u32(offset);
     uint32_t type = bytes.u32(offset + 4);
     size_t header = kBoxHeaderSize;
     if (size == 1) {
-      if (!bytes.has(offset, kLargeBoxHeaderSize)) return;
+      if (!bytes.has(offset, kLargeBoxHeaderSize)) return false;
       size = bytes.u64(offset + 8);
       header = kLargeBoxHeaderSize;
     } else if (size == 0) {
       size = bytes.size - offset;
     }
-    if (size < header || !bytes.has(offset, size)) return;
+    if (size < header || !bytes.has(offset, size)) return false;
     visit(Box{type, bytes.slice(offset + header, size_t(size) - header)});
     offset += size_t(size);
   }
+  return true;
+}
+
+/// Like `forEachBox` for the boxes that describe tracks: a damaged one must not give a partial result.
+template <typename Visit>
+void forEachRequiredBox(Bytes bytes, Visit&& visit) {
+  if (!forEachBox(bytes, visit)) throw Unsupported{};
 }
 
 std::optional<Bytes> findBox(Bytes bytes, uint32_t type) {
@@ -141,81 +166,17 @@ std::string trimmedText(Bytes bytes) {
   return text;
 }
 
-int64_t daysFromCivil(int year, unsigned month, unsigned day) {
-  // Howard Hinnant's algorithm: days since 1970-01-01 in the proleptic Gregorian calendar.
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const unsigned yearOfEra = unsigned(year - era * 400);
-  const unsigned dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
-  const unsigned dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + int64_t(dayOfEra) - 719468;
-}
-
-/// Parses `2024-05-01T12:30:00+0200`, `…+02:00`, `…Z` or `…12:30:00.5Z` to ms since 1970 UTC.
-/// Without a zone the time is read as UTC.
-std::optional<double> parseIso8601(const std::string& text) {
-  int year, month, day, hour, minute, second, consumed = 0;
-  if (std::sscanf(text.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d%n", &year, &month, &day, &hour, &minute, &second,
-                  &consumed) != 6) {
-    return std::nullopt;
-  }
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return std::nullopt;
-  size_t at = size_t(consumed);
-  double fraction = 0;
-  if (at < text.size() && text[at] == '.') {
-    double scale = 0.1;
-    for (++at; at < text.size() && std::isdigit(uint8_t(text[at])); ++at, scale /= 10) fraction += (text[at] - '0') * scale;
-  }
-  int offsetMinutes = 0;
-  if (at < text.size() && (text[at] == '+' || text[at] == '-')) {
-    int sign = text[at] == '-' ? -1 : 1;
-    int offsetHours = 0, offsetMins = 0;
-    if (std::sscanf(text.c_str() + at + 1, "%2d:%2d", &offsetHours, &offsetMins) != 2 &&
-        std::sscanf(text.c_str() + at + 1, "%2d%2d", &offsetHours, &offsetMins) < 1) {
-      return std::nullopt;
-    }
-    offsetMinutes = sign * (offsetHours * 60 + offsetMins);
-  }
-  const double seconds = double(daysFromCivil(year, unsigned(month), unsigned(day))) * 86400 + hour * 3600 +
-                         minute * 60 + second + fraction - offsetMinutes * 60;
-  return seconds * kMillisPerSecond;
-}
-
-/// Parses the decimal-degrees form of ISO 6709 (`+37.3349-122.0090+010.000/`). Other forms
-/// (degrees and minutes) give out-of-range numbers and return nullopt. Same rules as the
-/// Swift and Kotlin parsers.
-std::optional<Location> parseIso6709(const std::string& text) {
-  double numbers[3];
-  int count = 0;
-  const size_t end = std::min(text.find('/'), text.size());
-  for (size_t at = 0; at < end && count < 3; ++at) {
-    if ((text[at] != '+' && text[at] != '-') || at + 1 >= end || !std::isdigit(uint8_t(text[at + 1]))) continue;
-    const double sign = text[at] == '-' ? -1 : 1;
-    double value = 0;
-    for (++at; at < end && std::isdigit(uint8_t(text[at])); ++at) value = value * 10 + (text[at] - '0');
-    if (at + 1 < end && text[at] == '.' && std::isdigit(uint8_t(text[at + 1]))) {
-      double scale = 0.1;
-      for (++at; at < end && std::isdigit(uint8_t(text[at])); ++at, scale /= 10) value += (text[at] - '0') * scale;
-    }
-    --at; // the loop's ++at lands on the next sign
-    numbers[count++] = sign * value;
-  }
-  if (count < 2 || std::fabs(numbers[0]) > kMaxLatitude || std::fabs(numbers[1]) > kMaxLongitude) return std::nullopt;
-  Location location{numbers[0], numbers[1], std::nullopt};
-  if (count == 3) location.altitude = numbers[2];
-  return location;
-}
-
 std::optional<double> realDate(std::optional<double> ms) {
-  return ms && *ms > kEarliestRealDateMs ? ms : std::nullopt;
+  return ms && *ms > kEarliestRealDateMs && *ms < kLatestRealDateMs ? ms : std::nullopt;
 }
 
 struct Track {
   uint32_t handler = 0;
   uint32_t timescale = 0;
   uint64_t duration = 0;
-  double matrixA = 1;
-  double matrixB = 0;
+  bool enabled = true;
+  double matrixC = 0;
+  double matrixD = 1;
   double headerWidth = 0;
   double headerHeight = 0;
   uint32_t format = 0;
@@ -283,7 +244,44 @@ bool readDescriptorLength(Bytes bytes, size_t& at, size_t& length) {
   return true;
 }
 
-std::optional<uint8_t> objectTypeFromEsds(Bytes esds) {
+/// What `esds` says about an MPEG-4 audio track.
+struct AudioDecoderConfig {
+  std::optional<uint8_t> objectType;
+  std::optional<double> sampleRate;
+};
+
+/// Reads the sample rate of an MPEG-4 AudioSpecificConfig: the output rate when SBR (HE-AAC) is signalled.
+std::optional<double> sampleRateFromAudioSpecificConfig(Bytes config) {
+  static constexpr double kRates[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000,
+                                      22050, 16000, 12000, 11025, 8000,  7350};
+  constexpr uint32_t kEscapeObjectType = 31, kSbr = 5, kParametricStereo = 29, kExplicitRate = 15;
+  size_t bit = 0;
+  bool complete = true;
+  auto read = [&](size_t count) {
+    uint32_t value = 0;
+    for (size_t i = 0; i < count; ++i, ++bit) {
+      if (!config.has(bit / 8, 1)) {
+        complete = false;
+        return 0u;
+      }
+      value = value << 1 | (config.u8(bit / 8) >> (7 - bit % 8) & 1);
+    }
+    return value;
+  };
+  auto readRate = [&]() -> double {
+    const uint32_t index = read(4);
+    if (index == kExplicitRate) return read(24);
+    return index < std::size(kRates) ? kRates[index] : 0;
+  };
+  uint32_t objectType = read(5);
+  if (objectType == kEscapeObjectType) objectType = 32 + read(6);
+  double rate = readRate();
+  read(4); // channelConfiguration
+  if (objectType == kSbr || objectType == kParametricStereo) rate = readRate();
+  return complete && rate > 0 ? std::optional(rate) : std::nullopt;
+}
+
+AudioDecoderConfig readEsds(Bytes esds) {
   size_t at = kFullBoxHeaderSize;
   size_t length;
   if (!esds.has(at, 1) || esds.u8(at++) != kEsDescriptorTag || !readDescriptorLength(esds, at, length)) return {};
@@ -295,17 +293,41 @@ std::optional<uint8_t> objectTypeFromEsds(Bytes esds) {
   if (flags & 0x20) at += 2;                                         // OCR_ES_Id
   if (!esds.has(at, 1) || esds.u8(at++) != kDecoderConfigTag || !readDescriptorLength(esds, at, length)) return {};
   if (!esds.has(at, 1)) return {};
-  return esds.u8(at);
+  AudioDecoderConfig config;
+  config.objectType = esds.u8(at);
+  at += 13; // objectType, streamType, bufferSize, maxBitrate, avgBitrate
+  if (esds.has(at, 1) && esds.u8(at++) == kDecoderSpecificInfoTag && readDescriptorLength(esds, at, length) &&
+      esds.has(at, length)) {
+    config.sampleRate = sampleRateFromAudioSpecificConfig(esds.slice(at, length));
+  }
+  return config;
 }
 
-void readAudioEntry(Bytes entry, Track& track) {
+/// The sample rate the codec's own configuration box states, for the codecs that can exceed the entry's limit.
+std::optional<double> codecSampleRate(Bytes children) {
+  if (auto srat = findBox(children, kSrat); srat && srat->has(kFullBoxHeaderSize, 4)) {
+    return srat->u32(kFullBoxHeaderSize);
+  }
+  // ALACSpecificConfig: the rate is its last field, 20 bytes in.
+  if (auto alac = findBox(children, kAlac); alac && alac->has(kFullBoxHeaderSize + 20, 4)) {
+    return alac->u32(kFullBoxHeaderSize + 20);
+  }
+  // FLAC STREAMINFO: a 4-byte block header and 10 bytes of block and frame sizes, then a 20-bit rate.
+  if (auto flac = findBox(children, kDfLa); flac && flac->has(kFullBoxHeaderSize + 14, 4)) {
+    return flac->u32(kFullBoxHeaderSize + 14) >> 12;
+  }
+  return std::nullopt;
+}
+
+/// `isoVersion1` marks an ISO `AudioSampleEntryV1`, which has no QuickTime v1 fields before its child boxes.
+void readAudioEntry(Bytes entry, bool isoVersion1, Track& track) {
   const size_t fields = kSampleEntryHeaderSize;
   if (!entry.has(fields, kAudioSampleEntrySize)) return;
   const uint16_t version = entry.u16(fields);
   double channels = entry.u16(fields + 8);
   double rate = entry.u32(fields + 16) / kFixed16;
   size_t children = fields + kAudioSampleEntrySize;
-  if (version == 1) {
+  if (version == 1 && !isoVersion1) {
     children += kAudioSampleEntryV1Extra;
   } else if (version == 2 && entry.has(children, kAudioSampleEntryV2Extra)) {
     uint64_t bits = entry.u64(children + 4);
@@ -313,29 +335,35 @@ void readAudioEntry(Bytes entry, Track& track) {
     channels = entry.u32(children + 12);
     children += kAudioSampleEntryV2Extra;
   }
-  if (rate > 0) track.sampleRate = rate;
   if (channels > 0) track.channelCount = channels;
-  if (!entry.has(children, 0)) return;
-  Bytes rest = entry.slice(children, entry.size - children);
-  auto esds = findBox(rest, kEsds);
-  if (!esds) {
-    if (auto wave = findBox(rest, kWave)) esds = findBox(*wave, kEsds);
+  std::optional<double> codecRate;
+  if (entry.has(children, 0)) {
+    Bytes rest = entry.slice(children, entry.size - children);
+    // QuickTime wraps the codec boxes in `wave`.
+    if (auto wave = findBox(rest, kWave)) rest = *wave;
+    codecRate = codecSampleRate(rest);
+    if (auto esds = findBox(rest, kEsds)) {
+      const AudioDecoderConfig config = readEsds(*esds);
+      track.objectType = config.objectType;
+      if (!codecRate) codecRate = config.sampleRate;
+    }
   }
-  if (esds) track.objectType = objectTypeFromEsds(*esds);
+  if (codecRate && (!(rate > 0) || *codecRate > kMaxEntrySampleRate)) rate = *codecRate;
+  if (rate > 0 && std::isfinite(rate)) track.sampleRate = rate;
 }
 
 void readSampleDescription(Bytes stsd, Track& track) {
   const size_t first = kFullBoxHeaderSize + 4; // entry_count
   if (!stsd.has(first, kSampleEntryHeaderSize)) return;
   const uint32_t size = stsd.u32(first);
-  if (size < kSampleEntryHeaderSize || !stsd.has(first, size)) return;
+  if (size < kSampleEntryHeaderSize || !stsd.has(first, size)) throw Unsupported{};
   Bytes entry = stsd.slice(first, size);
   track.format = entry.u32(4);
   if (track.handler == kVide && entry.has(kSampleEntryHeaderSize, kVisualSampleEntrySize - 8)) {
     track.codedWidth = entry.u16(kSampleEntryHeaderSize + 16);
     track.codedHeight = entry.u16(kSampleEntryHeaderSize + 18);
   } else if (track.handler == kSoun) {
-    readAudioEntry(entry, track);
+    readAudioEntry(entry, stsd.u8(0) == 1, track);
   }
 }
 
@@ -349,7 +377,7 @@ void readSampleSizes(Bytes stsz, Track& track) {
     return;
   }
   const size_t table = kFullBoxHeaderSize + 8;
-  if (!stsz.has(table, size_t(count) * 4)) return;
+  if (!stsz.has(table, uint64_t(count) * 4)) throw Unsupported{};
   uint64_t total = 0;
   for (uint32_t i = 0; i < count; ++i) total += stsz.u32(table + size_t(i) * 4);
   track.sampleBytes = total;
@@ -362,7 +390,7 @@ void readCompactSampleSizes(Bytes stz2, Track& track) {
   track.sampleCount = count;
   const size_t table = kFullBoxHeaderSize + 8;
   if (fieldBits != 4 && fieldBits != 8 && fieldBits != 16) return;
-  if (!stz2.has(table, (size_t(count) * fieldBits + 7) / 8)) return;
+  if (!stz2.has(table, (uint64_t(count) * fieldBits + 7) / 8)) throw Unsupported{};
   uint64_t total = 0;
   for (uint32_t i = 0; i < count; ++i) {
     if (fieldBits == 16) total += stz2.u16(table + size_t(i) * 2);
@@ -372,23 +400,39 @@ void readCompactSampleSizes(Bytes stz2, Track& track) {
   track.sampleBytes = total;
 }
 
+/// The timescale and duration in `mvhd` or `mdhd`. A duration of all ones means that the writer did not know it.
+struct Timing {
+  uint32_t timescale;
+  uint64_t duration;
+};
+
+std::optional<Timing> readTiming(Bytes box) {
+  if (!box.has(0, 1)) return std::nullopt;
+  const bool wide = box.u8(0) == 1;
+  const size_t at = wide ? 20 : 12; // after version/flags and the creation and modification times
+  if (!box.has(at, wide ? 12 : 8)) return std::nullopt;
+  const uint64_t duration = wide ? box.u64(at + 4) : box.u32(at + 4);
+  if (duration == (wide ? UINT64_MAX : UINT32_MAX)) throw Unsupported{};
+  return Timing{box.u32(at), duration};
+}
+
 void readMediaBox(Bytes mdia, Track& track) {
   // hdlr first: the sample description layout depends on the handler.
   if (auto hdlr = findBox(mdia, kHdlr); hdlr && hdlr->has(8, 4)) track.handler = hdlr->u32(8);
-  forEachBox(mdia, [&](const Box& box) {
-    if (box.type == kMdhd && box.payload.has(0, 1)) {
-      const bool wide = box.payload.u8(0) == 1;
-      const size_t timescaleAt = wide ? 20 : 12;
-      if (!box.payload.has(timescaleAt, wide ? 12 : 8)) return;
-      track.timescale = box.payload.u32(timescaleAt);
-      track.duration = wide ? box.payload.u64(timescaleAt + 4) : box.payload.u32(timescaleAt + 4);
+  forEachRequiredBox(mdia, [&](const Box& box) {
+    if (box.type == kMdhd) {
+      if (const auto timing = readTiming(box.payload)) {
+        track.timescale = timing->timescale;
+        track.duration = timing->duration;
+      }
     } else if (box.type == kMinf) {
-      auto stbl = findBox(box.payload, kStbl);
-      if (!stbl) return;
-      forEachBox(*stbl, [&](const Box& table) {
-        if (table.type == kStsd) readSampleDescription(table.payload, track);
-        else if (table.type == kStsz) readSampleSizes(table.payload, track);
-        else if (table.type == kStz2) readCompactSampleSizes(table.payload, track);
+      forEachRequiredBox(box.payload, [&](const Box& child) {
+        if (child.type != kStbl) return;
+        forEachRequiredBox(child.payload, [&](const Box& table) {
+          if (table.type == kStsd) readSampleDescription(table.payload, track);
+          else if (table.type == kStsz) readSampleSizes(table.payload, track);
+          else if (table.type == kStz2) readCompactSampleSizes(table.payload, track);
+        });
       });
     }
   });
@@ -396,14 +440,16 @@ void readMediaBox(Bytes mdia, Track& track) {
 
 Track readTrack(Bytes trak) {
   Track track;
-  forEachBox(trak, [&](const Box& box) {
+  forEachRequiredBox(trak, [&](const Box& box) {
     if (box.type == kTkhd && box.payload.has(0, 1)) {
       // version/flags, then times, track_ID, reserved and duration (24 or 36 bytes), then
       // reserved(8) and layer/alternate_group/volume/reserved(8), then matrix(36), width, height.
       const size_t matrixAt = (box.payload.u8(0) == 1 ? 36 : 24) + 16;
       if (!box.payload.has(matrixAt, 44)) return;
-      track.matrixA = int32_t(box.payload.u32(matrixAt)) / kFixed16;
-      track.matrixB = int32_t(box.payload.u32(matrixAt + 4)) / kFixed16;
+      track.enabled = (box.payload.u32(0) & kTrackEnabledFlag) != 0;
+      // The matrix is a, b, u, c, d, v, x, y, w.
+      track.matrixC = int32_t(box.payload.u32(matrixAt + 12)) / kFixed16;
+      track.matrixD = int32_t(box.payload.u32(matrixAt + 16)) / kFixed16;
       track.headerWidth = box.payload.u32(matrixAt + 36) / kFixed16;
       track.headerHeight = box.payload.u32(matrixAt + 40) / kFixed16;
     } else if (box.type == kMdia) {
@@ -413,19 +459,30 @@ Track readTrack(Bytes trak) {
   return track;
 }
 
+/// Clockwise display rotation as a multiple of 90. It comes from c and d, which a horizontal
+/// mirror does not change, so a mirrored track keeps its real rotation.
+double rotationDegrees(const Track& track) {
+  const long quarterTurns = std::lround(std::atan2(-track.matrixC, track.matrixD) / (std::numbers::pi / 2));
+  return double((quarterTurns + 4) % 4 * 90);
+}
+
 /// QuickTime `udta` text item: one or more (length, language, text) records; the first is used.
+/// Text under a Macintosh language is Mac OS Roman, although many writers store UTF-8 there.
 std::string quickTimeText(Bytes item) {
   if (!item.has(0, 4)) return {};
   const uint16_t length = item.u16(0);
   if (!item.has(4, length)) return {};
-  return trimmedText(item.slice(4, length));
+  std::string text = trimmedText(item.slice(4, length));
+  if (isValidUtf8(text)) return text;
+  return item.u16(2) < kFirstIsoLanguageCode ? macRomanToUtf8(text) : std::string();
 }
 
 /// iTunes / QuickTime metadata `data` box with a UTF-8 value.
 std::optional<std::string> dataText(Bytes item) {
   auto data = findBox(item, kData);
   if (!data || !data->has(0, 8) || (data->u32(0) & 0x00FFFFFF) != kDataTypeUtf8) return std::nullopt;
-  return trimmedText(data->slice(8, data->size - 8));
+  std::string text = trimmedText(data->slice(8, data->size - 8));
+  return isValidUtf8(text) ? std::optional(std::move(text)) : std::nullopt;
 }
 
 /// `meta` is a full box in ISO files and a plain box in QuickTime files.
@@ -443,7 +500,7 @@ void readMeta(Bytes meta, Tags& quickTimeKeys, Tags& itemTags) {
   if (auto keyBox = findBox(children, kKeys); keyBox && keyBox->has(kFullBoxHeaderSize, 4)) {
     const uint32_t count = keyBox->u32(kFullBoxHeaderSize);
     size_t at = kFullBoxHeaderSize + 4;
-    for (uint32_t i = 0; i < count && keyBox->has(at, 8); ++i) {
+    for (uint32_t i = 0; i < count && keys.size() < kMaxMetadataKeys && keyBox->has(at, 8); ++i) {
       const uint32_t size = keyBox->u32(at);
       if (size < 8 || !keyBox->has(at, size)) break;
       keys.push_back(keyBox->u32(at + 4) == kMdta ? trimmedText(keyBox->slice(at + 8, size - 8)) : std::string());
@@ -464,16 +521,48 @@ void readMeta(Bytes meta, Tags& quickTimeKeys, Tags& itemTags) {
   });
 }
 
-void readUserData(Bytes udta, Tags& quickTimeKeys, Tags& itemTags, Tags& userData) {
+/// 3GPP `loci`: language, a null-terminated place name, a role, then longitude, latitude and altitude in 16.16.
+std::optional<Location> threeGppLocation(Bytes loci) {
+  size_t at = kFullBoxHeaderSize + 2;
+  if (!loci.has(at, 2)) return std::nullopt;
+  const uint16_t mark = loci.u16(at);
+  if (mark == 0xFEFF || mark == 0xFFFE) { // the name is UTF-16
+    while (loci.has(at, 2) && loci.u16(at) != 0) at += 2;
+    at += 2;
+  } else {
+    while (loci.has(at, 1) && loci.u8(at) != 0) ++at;
+    ++at;
+  }
+  ++at; // role
+  if (!loci.has(at, 12)) return std::nullopt;
+  auto degrees = [&](size_t offset) { return int32_t(loci.u32(at + offset)) / kFixed16; };
+  const double longitude = degrees(0), latitude = degrees(4);
+  if (!isValidCoordinate(latitude, longitude)) return std::nullopt;
+  return Location{latitude, longitude, degrees(8)};
+}
+
+void readUserData(Bytes udta, Tags& quickTimeKeys, Tags& itemTags, Tags& userData,
+                  std::optional<Location>& threeGpp) {
   forEachBox(udta, [&](const Box& box) {
     if (box.type == kMeta) readMeta(box.payload, quickTimeKeys, itemTags);
+    else if (box.type == kLoci) threeGpp = threeGppLocation(box.payload);
     else if ((box.type >> 24) == 0xA9) userData.set(box.type, quickTimeText(box.payload));
   });
 }
 
+/// `pread` with a 64-bit offset: plain `off_t` has 32 bits on 32-bit Android.
+ssize_t readAt(int fd, void* buffer, size_t count, uint64_t offset) {
+#ifdef __ANDROID__
+  return ::pread64(fd, buffer, count, off64_t(offset));
+#else
+  static_assert(sizeof(off_t) == 8);
+  return ::pread(fd, buffer, count, off_t(offset));
+#endif
+}
+
 bool readFully(int fd, uint8_t* buffer, size_t count, uint64_t offset) {
   while (count > 0) {
-    const ssize_t read = ::pread(fd, buffer, count, off_t(offset));
+    const ssize_t read = readAt(fd, buffer, count, offset);
     if (read < 0 && errno == EINTR) continue;
     if (read <= 0) return false;
     buffer += read;
@@ -498,8 +587,13 @@ bool isImageBrand(Bytes ftyp) {
   return false;
 }
 
+/// The four characters of a code; a byte that is not printable ASCII becomes `?`.
 std::string fourccText(uint32_t code) {
-  const char text[5] = {char(code >> 24), char(code >> 16), char(code >> 8), char(code), 0};
+  std::string text;
+  for (int shift = 24; shift >= 0; shift -= 8) {
+    const char character = char(code >> shift & 0xFF);
+    text += character >= ' ' && character <= '~' ? character : '?';
+  }
   return text;
 }
 
@@ -524,7 +618,7 @@ std::optional<std::vector<uint8_t>> readMoov(int fd) {
     } else if (size == 0) {
       size = fileSize - offset;
     }
-    if (size < headerSize || offset + size > fileSize) return std::nullopt;
+    if (size < headerSize || size > fileSize - offset) return std::nullopt;
     if (type == kFtyp && size - headerSize <= 256) {
       std::vector<uint8_t> ftyp(size_t(size - headerSize));
       if (!readFully(fd, ftyp.data(), ftyp.size(), offset + headerSize)) return std::nullopt;
@@ -553,23 +647,25 @@ std::optional<ContainerHeader> readHeader(int fd) noexcept {
     std::optional<double> movieCreatedMs;
     bool fragmented = false;
     std::vector<Track> tracks;
+    std::optional<Location> threeGpp;
     Tags quickTimeKeys, itemTags, userData;
 
-    forEachBox(bytes, [&](const Box& box) {
+    forEachRequiredBox(bytes, [&](const Box& box) {
       switch (box.type) {
         case kMvhd: {
-          if (!box.payload.has(0, 1)) return;
-          const bool wide = box.payload.u8(0) == 1;
-          const size_t timescaleAt = wide ? 20 : 12;
-          if (!box.payload.has(timescaleAt, wide ? 12 : 8)) return;
-          const double created = wide ? double(box.payload.u64(4)) : double(box.payload.u32(4));
+          const auto timing = readTiming(box.payload);
+          if (!timing) return;
+          timescale = timing->timescale;
+          duration = timing->duration;
+          const double created = box.payload.u8(0) == 1 ? double(box.payload.u64(4)) : double(box.payload.u32(4));
           movieCreatedMs = (created - kSecondsFrom1904To1970) * kMillisPerSecond;
-          timescale = box.payload.u32(timescaleAt);
-          duration = wide ? box.payload.u64(timescaleAt + 4) : box.payload.u32(timescaleAt + 4);
           break;
         }
-        case kTrak: tracks.push_back(readTrack(box.payload)); break;
-        case kUdta: readUserData(box.payload, quickTimeKeys, itemTags, userData); break;
+        case kTrak:
+          if (tracks.size() == kMaxTracks) throw Unsupported{};
+          tracks.push_back(readTrack(box.payload));
+          break;
+        case kUdta: readUserData(box.payload, quickTimeKeys, itemTags, userData, threeGpp); break;
         case kMeta: readMeta(box.payload, quickTimeKeys, itemTags); break;
         case kMvex: fragmented = true; break;
         default: break;
@@ -581,15 +677,18 @@ std::optional<ContainerHeader> readHeader(int fd) noexcept {
     ContainerHeader header;
     header.durationMs = double(duration) / timescale * kMillisPerSecond;
     double bitRate = 0;
+    // A disabled track is not presented, such as the chapter images of an audiobook. A file
+    // without any enabled track is written wrong, and players show all of its tracks.
+    const bool anyEnabled = std::any_of(tracks.begin(), tracks.end(), [](const Track& track) { return track.enabled; });
     for (const Track& track : tracks) {
       const double seconds = track.seconds();
       if (seconds > 0) bitRate += double(track.sampleBytes) * 8 / seconds;
+      if (anyEnabled && !track.enabled) continue;
       if (track.handler == kVide && !header.video && track.format != 0) {
         VideoTrack video;
         video.width = track.codedWidth > 0 ? track.codedWidth : track.headerWidth;
         video.height = track.codedHeight > 0 ? track.codedHeight : track.headerHeight;
-        const long degrees = std::lround(std::atan2(track.matrixB, track.matrixA) * 180 / std::numbers::pi);
-        video.rotationDegrees = double(((degrees % 360) + 360) % 360);
+        video.rotationDegrees = rotationDegrees(track);
         if (seconds > 0 && track.sampleCount > 0) video.frameRate = track.sampleCount / seconds;
         video.codecTag = fourccText(track.format);
         header.video = video;
@@ -616,12 +715,13 @@ std::optional<ContainerHeader> readHeader(int fd) noexcept {
     header.model = pick(&Tags::model);
     header.software = pick(&Tags::software);
     if (auto location = pick(&Tags::location)) header.location = parseIso6709(*location);
+    if (!header.location) header.location = threeGpp;
     auto taggedDate = pick(&Tags::date);
     header.capturedAtMs = realDate(taggedDate ? parseIso8601(*taggedDate) : std::nullopt);
     if (!header.capturedAtMs) header.capturedAtMs = realDate(movieCreatedMs);
     return header;
   } catch (...) {
-    // Allocation failure on a hostile size: let the platform reader try.
+    // `Unsupported`, or an allocation failure on a hostile size: let the platform reader try.
     return std::nullopt;
   }
 }

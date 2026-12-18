@@ -38,14 +38,17 @@ Pass the id the picker gives you. The call reads the library row and does not
 open the file.
 
 ```ts
-// expo-image-picker: result.assets[0].assetId
 // expo-media-library: asset.id (iOS `ph://…` and Android `content://…` both work)
+// expo-image-picker, iOS only: result.assets[0].assetId
 // react-native-nitro-media-picker: pickedAsset.id
 const asset = await MediaMeta.inspectLibraryAsset(id)
 if (asset === undefined) {
   // Deleted, or outside a limited selection on iOS.
 }
 ```
+
+On Android, `expo-image-picker` gives no `assetId`, or only a row number, and
+both are not accepted here. Call `inspect` on `result.assets[0].uri` instead.
 
 Need codecs, frame rate or tags too? Call `inspect` on the asset's file:
 the `content://` URI itself on Android, a file URI from the picker on iOS.
@@ -82,8 +85,9 @@ try {
 
 ## Put a time limit on an untrusted source
 
-A slow document provider on Android can block a read. The package has no
-cancellation yet, so race it:
+On Android, the package gives a document provider 60 seconds to open a file,
+and then rejects with `timeout`. The package has no cancellation. To stop
+waiting sooner, or to limit a platform reader on a broken file, race the call:
 
 ```ts
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {

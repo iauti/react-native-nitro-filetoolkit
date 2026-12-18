@@ -30,6 +30,8 @@ The native code is not in the app binary.
   picker URIs need none.
 - **Android "Selected photos":** with partial access, assets outside the
   selection reject with this code. On iOS they resolve `undefined`.
+- **Android, full access missing:** MediaStore hides a row the app may not read.
+  The package cannot tell it from a deleted row, so both reject with this code.
 - **Android document URIs:** a URI from a picker is valid only for the
   activity that got it, unless you took a persistable permission.
 
@@ -44,6 +46,12 @@ The file exists, but the reader cannot use it:
 
 A file with an unknown extension that is not media does not reject; it
 resolves with `kind: 'unknown'`.
+
+## `[media-meta/timeout]`
+
+Android only. The app that serves a `content://` URI did not open the file in
+60 seconds. This is common for a cloud file on a slow network. Try again, or ask
+the user to download the file first.
 
 ## `[media-meta/unavailable]`
 
@@ -74,7 +82,8 @@ after the app has started.
 - For MP4, MOV, M4A and 3GP files both platforms use the same C++ reader, so
   the values match.
 - Other formats use the platform readers. Their `bitRate` and `codecTag` can
-  differ: see the [API reference](API.md#videotrackinfo).
+  differ, and Android gives no `codecTag`: see the
+  [API reference](API.md#videotrackinfo).
 - `inspect` gives the stored size; `inspectLibraryAsset` gives the display
   size. For a portrait video they are swapped.
 

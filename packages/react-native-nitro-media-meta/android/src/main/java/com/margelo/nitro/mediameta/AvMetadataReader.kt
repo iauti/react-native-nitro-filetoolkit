@@ -8,7 +8,7 @@ import android.os.Build
 /**
  * Reads an audio/video container header. MediaMetadataRetriever gives the
  * container facts and tags, MediaExtractor the per-track codec facts; neither
- * decodes samples.
+ * decodes samples. The platform names codecs by MIME type, not by code, so `codecTag` stays empty.
  */
 internal object AvMetadataReader {
   /** How MediaMetadataRetriever spells a true flag such as `METADATA_KEY_HAS_VIDEO`. */
@@ -20,9 +20,9 @@ internal object AvMetadataReader {
     try {
       source.open().use { retriever.setDataSource(it.fileDescriptor) }
       val tracks = readTracks(source)
-      val hasVideo = retriever.extract(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == RETRIEVER_TRUE
-      val hasAudio = retriever.extract(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == RETRIEVER_TRUE
-      val durationMs = retriever.extract(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
+      val hasVideo = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == RETRIEVER_TRUE
+      val hasAudio = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == RETRIEVER_TRUE
+      val durationMs = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
       return MediaDetails(
         kind = when {
           hasVideo -> MediaKind.VIDEO
@@ -30,15 +30,15 @@ internal object AvMetadataReader {
           else -> MediaKind.UNKNOWN
         },
         durationMs = durationMs,
-        bitRate = retriever.extract(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toDoubleOrNull(),
-        capturedAt = retriever.extract(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(MetadataDates::parseRetriever),
-        location = retriever.extract(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(GeoLocation::fromIso6709),
+        bitRate = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toDoubleOrNull(),
+        capturedAt = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(MetadataDates::parseRetriever),
+        location = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(GeoLocation::fromIso6709),
         video = if (hasVideo) videoInfo(retriever, tracks.video, durationMs) else null,
         audio = if (hasAudio) audioInfo(tracks.audio) else null,
         tags = MediaTags(
-          title = retriever.extract(MediaMetadataRetriever.METADATA_KEY_TITLE),
-          artist = retriever.extract(MediaMetadataRetriever.METADATA_KEY_ARTIST),
-          album = retriever.extract(MediaMetadataRetriever.METADATA_KEY_ALBUM),
+          title = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+          artist = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+          album = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM),
           make = null,
           model = null,
           software = null,
@@ -76,15 +76,20 @@ internal object AvMetadataReader {
     }
   }
 
-  private fun videoInfo(retriever: MediaMetadataRetriever, format: MediaFormat?, durationMs: Double?): VideoTrackInfo {
+  /** `null` when neither reader knows the size: a zero size would look like a real one. */
+  private fun videoInfo(retriever: MediaMetadataRetriever, format: MediaFormat?, durationMs: Double?): VideoTrackInfo? {
+    val width = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toDoubleOrNull()
+      ?: format?.numberOrNull(MediaFormat.KEY_WIDTH) ?: return null
+    val height = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toDoubleOrNull()
+      ?: format?.numberOrNull(MediaFormat.KEY_HEIGHT) ?: return null
     val mime = format?.getString(MediaFormat.KEY_MIME)
     return VideoTrackInfo(
-      width = retriever.extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toDoubleOrNull() ?: 0.0,
-      height = retriever.extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toDoubleOrNull() ?: 0.0,
-      rotationDegrees = retriever.extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toDoubleOrNull() ?: 0.0,
+      width = width,
+      height = height,
+      rotationDegrees = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toDoubleOrNull() ?: 0.0,
       frameRate = format?.numberOrNull(MediaFormat.KEY_FRAME_RATE) ?: frameRateFromCount(retriever, durationMs),
       codec = mime?.let { VideoCodec.fromMime(it, format.integerOrNull(MediaFormat.KEY_PROFILE)) } ?: VideoCodec.OTHER,
-      codecTag = mime,
+      codecTag = null,
     )
   }
 
@@ -94,15 +99,13 @@ internal object AvMetadataReader {
       sampleRate = format?.numberOrNull(MediaFormat.KEY_SAMPLE_RATE),
       channelCount = format?.numberOrNull(MediaFormat.KEY_CHANNEL_COUNT),
       codec = mime?.let(AudioCodec::fromMime) ?: AudioCodec.OTHER,
-      codecTag = mime,
+      codecTag = null,
     )
   }
 
   private fun frameRateFromCount(retriever: MediaMetadataRetriever, durationMs: Double?): Double? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || durationMs == null || durationMs <= 0) return null
-    val frames = retriever.extract(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toDoubleOrNull()
+    val frames = retriever.nonBlankMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toDoubleOrNull()
     return frames?.let { it * MILLIS_PER_SECOND / durationMs }
   }
-
-  private fun MediaMetadataRetriever.extract(key: Int): String? = extractMetadata(key)?.takeIf(String::isNotBlank)
 }

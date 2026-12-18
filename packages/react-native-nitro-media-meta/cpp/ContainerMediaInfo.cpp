@@ -35,20 +35,28 @@ VideoCodec videoCodec(const std::string& tag) {
   return found == kCodes.end() ? VideoCodec::OTHER : found->second;
 }
 
-/// MPEG-4 `objectTypeIndication` values inside an `mp4a` entry.
+/// MPEG-4 `objectTypeIndication` values inside an `mp4a` entry (mp4ra.org registry).
+constexpr uint8_t kMpeg4Audio = 0x40; // AAC and its profiles
+constexpr uint8_t kMpeg2AacMain = 0x66;
+constexpr uint8_t kMpeg2AacLc = 0x67;
+constexpr uint8_t kMpeg2AacSsr = 0x68;
+constexpr uint8_t kMpeg2Audio = 0x69; // MP3 at the lower MPEG-2 rates
+constexpr uint8_t kMpeg1Audio = 0x6B; // MP3
+constexpr uint8_t kAc3 = 0xA5;
+constexpr uint8_t kEac3 = 0xA6;
+constexpr uint8_t kOpus = 0xAD;
+
 AudioCodec mp4aCodec(std::optional<uint8_t> objectType) {
-  switch (objectType.value_or(0x40)) {
-    case 0x40: // MPEG-4 audio (AAC and its profiles)
-    case 0x66: // MPEG-2 AAC Main
-    case 0x67: // MPEG-2 AAC LC
-    case 0x68: // MPEG-2 AAC SSR
-      return AudioCodec::AAC;
-    case 0x69: // MPEG-2 audio (MP3)
-    case 0x6B: // MPEG-1 audio (MP3)
-      return AudioCodec::MP3;
-    case 0xA5: return AudioCodec::AC3;
-    case 0xA6: return AudioCodec::EAC3;
-    case 0xAD: return AudioCodec::OPUS;
+  switch (objectType.value_or(kMpeg4Audio)) {
+    case kMpeg4Audio:
+    case kMpeg2AacMain:
+    case kMpeg2AacLc:
+    case kMpeg2AacSsr: return AudioCodec::AAC;
+    case kMpeg2Audio:
+    case kMpeg1Audio: return AudioCodec::MP3;
+    case kAc3: return AudioCodec::AC3;
+    case kEac3: return AudioCodec::EAC3;
+    case kOpus: return AudioCodec::OPUS;
     default: return AudioCodec::OTHER;
   }
 }

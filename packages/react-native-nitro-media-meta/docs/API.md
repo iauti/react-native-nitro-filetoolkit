@@ -23,8 +23,8 @@ native React Native app (not on web, not in Jest without a mock).
 | `inspectLibraryAsset(id: string)` | `Promise<LibraryAssetInfo \| undefined>` | The media library's database row | No file I/O |
 
 Both methods run on native worker threads. The JS thread does not wait.
-Many calls at once are safe: iOS uses a shared concurrent queue, Android a pool
-of 4 threads.
+Many calls at once are safe: both platforms read at most 4 files at the same
+time, and the other calls wait. See [Threads](PERFORMANCE.md#threads).
 
 ### `inspect(uri)`
 
@@ -36,8 +36,9 @@ Accepted `uri` values:
 | Absolute path (`/…`) | ✓ | ✓ |
 | `content://…` (document providers, MediaStore, photo picker) | – | ✓ |
 
-The method always resolves for a readable file, also when the file is not
-media. Then `kind` is `'unknown'` and only the file fields are set.
+A readable file that is not media resolves with `kind: 'unknown'` and only the
+file fields. A damaged image does the same. A file whose type says audio or
+video, but whose header cannot be parsed, rejects with `unreadable`.
 
 It rejects with:
 
@@ -47,6 +48,7 @@ It rejects with:
 | `not-found` | Nothing exists at the URI |
 | `permission` | The app may not read the URI |
 | `unreadable` | The file exists but cannot be opened, is not a regular file, or its audio/video header cannot be parsed |
+| `timeout` | Android only: a content provider did not open the file in 60 seconds |
 | `unavailable` | Android only: called before React Native's application context exists |
 
 ### `inspectLibraryAsset(id)`
@@ -66,8 +68,9 @@ rejects with:
 
 | Code | When |
 | --- | --- |
-| `invalid-uri` | Android: `id` is not a media URI |
+| `invalid-uri` | Android: `id` is not a media URI, or MediaStore has no table for it |
 | `permission` | The app cannot read the library. With limited access ("Selected photos"), an asset outside the selection rejects on Android and resolves `undefined` on iOS. Photo picker URIs need no permission |
+| `unreadable` | Android: the library did not answer |
 | `unavailable` | Android only: called before React Native's application context exists |
 
 ## `MediaInfo`
@@ -83,11 +86,24 @@ rejects with:
 | `capturedAt?` | `Date` | From EXIF or container metadata. Placeholder dates (1904, 1970) are left out |
 | `location?` | `GeoLocation` | From EXIF GPS or the QuickTime ISO 6709 tag. See [Android location](TROUBLESHOOTING.md#location-is-missing) |
 | `durationMs?` | `number` | Audio and video |
-| `bitRate?` | `number` | Bits per second. MP4/MOV/M4A/3GP: sum of each track's sample bytes over its duration, on both platforms |
+| `bitRate?` | `number` | Bits per second. C++ reader: sum of each track's sample bytes over its duration. Fallback: the tracks' estimated rates on iOS, the container's value on Android |
 | `image?` | `ImageInfo` | When `kind` is `'image'` |
 | `video?` | `VideoTrackInfo` | First video track |
 | `audio?` | `AudioTrackInfo` | First audio track |
 | `tags` | `MediaTags` | Always present; its fields are optional |
+
+`kind` tells which track fields can be present:
+
+| `kind` | `image` | `video` | `audio` |
+| --- | --- | --- | --- |
+| `'image'` | present | – | – |
+| `'video'` | – | present; missing only when Android cannot read the track's size | present when the file has sound |
+| `'audio'` | – | – | present |
+| `'unknown'` | – | – | – |
+
+TypeScript does not narrow them from `kind`: the Nitro code generator has no
+single-value string types, so the spec cannot be a discriminated union. Check
+the field itself, such as `if (info.video)`.
 
 ### `ImageInfo`
 
@@ -103,11 +119,11 @@ Display size: swap `width` and `height` when `rotationDegrees` is 90 or 270.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `width`, `height` | `number` | Encoded size, before rotation |
-| `rotationDegrees` | `number` | 0, 90, 180 or 270, clockwise, from the track matrix |
+| `width`, `height` | `number` | Encoded size, before rotation. A pixel aspect ratio (anamorphic video) is not applied |
+| `rotationDegrees` | `number` | 0, 90, 180 or 270, clockwise, from the track matrix. A mirror is not reported |
 | `frameRate?` | `number` | Average: sample count over track duration |
 | `codec` | `VideoCodec` | `'h264'`, `'hevc'`, `'av1'`, `'vp8'`, `'vp9'`, `'prores'`, `'mpeg4'`, `'h263'` or `'other'` |
-| `codecTag?` | `string` | MP4/MOV/3GP: the sample-entry code (`avc1`, `hvc1`) on both platforms. Other files: a FourCC on iOS, a MIME type on Android |
+| `codecTag?` | `string` | Four-character code. C++ reader: the sample-entry code (`avc1`, `hvc1`) on both platforms. Fallback: the AVFoundation code on iOS, missing on Android |
 
 Dolby Vision tracks map to their base codec: `dvav`/`dva1` → `'h264'`,
 `dvh1`/`dvhe` → `'hevc'`, `dav1` → `'av1'`.
@@ -116,17 +132,18 @@ Dolby Vision tracks map to their base codec: `dvav`/`dva1` → `'h264'`,
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `sampleRate?` | `number` | Hz |
-| `channelCount?` | `number` | |
+| `sampleRate?` | `number` | Samples per second (Hz) |
+| `channelCount?` | `number` | 2 for stereo |
 | `codec` | `AudioCodec` | `'aac'`, `'mp3'`, `'opus'`, `'vorbis'`, `'flac'`, `'alac'`, `'pcm'`, `'ac3'`, `'eac3'`, `'amr'` or `'other'` |
-| `codecTag?` | `string` | MP4/MOV/M4A/3GP: the sample-entry code (`mp4a`, `sowt`) on both platforms. Other files: a Core Audio FourCC on iOS, a MIME type on Android |
+| `codecTag?` | `string` | Four-character code. C++ reader: the sample-entry code (`mp4a`, `sowt`) on both platforms. Fallback: the Core Audio code on iOS, missing on Android |
 
 ### `MediaTags`
 
 `title?`, `artist?`, `album?`, `make?`, `model?`, `software?` — all `string`.
 Music tags come from ID3, iTunes items or QuickTime user data. `make`,
 `model` and `software` come from EXIF or QuickTime metadata (iPhone videos
-write them as `com.apple.quicktime.*` keys).
+write them as `com.apple.quicktime.*` keys). The Android fallback reader has no
+`make`, `model` and `software`.
 
 ### `GeoLocation`
 
@@ -148,7 +165,8 @@ write them as `com.apple.quicktime.*` keys).
 | `location?` | `GeoLocation` | iOS only. Android removed it from MediaStore; use `inspect` on the same URI |
 | `isFavorite?` | `boolean` | Missing for Android photo picker URIs |
 
-On iOS, an asset edited in Photos describes the edited version.
+On iOS, an asset edited in Photos describes the edited version, except `name`:
+it stays the name of the original file.
 
 ## Errors
 
@@ -159,7 +177,7 @@ match the start of the message. Use the helper:
 ```ts
 function getMediaMetaErrorCode(error: unknown): MediaMetaErrorCode | undefined
 
-type MediaMetaErrorCode = 'invalid-uri' | 'not-found' | 'permission' | 'unreadable' | 'unavailable'
+type MediaMetaErrorCode = 'invalid-uri' | 'not-found' | 'permission' | 'unreadable' | 'timeout' | 'unavailable'
 ```
 
 It returns `undefined` for any error that does not come from this package.

@@ -3,16 +3,18 @@ import NitroModules
 import UniformTypeIdentifiers
 
 final class HybridMediaInspector: HybridMediaInspectorSpec {
-  // ponytail: GCD caps a concurrent queue at ~64 threads; use an OperationQueue
-  // with maxConcurrentOperationCount if a gallery-wide batch needs a lower bound.
-  private static let ioQueue = DispatchQueue(
-    label: "com.margelo.nitro.mediameta.io",
-    qos: .userInitiated,
-    attributes: .concurrent
-  )
+  /// Bounds threads, open files and memory for `Promise.all` over a gallery. Android uses the same number.
+  private static let maxConcurrentReads = 4
+  private static let ioQueue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.name = "com.margelo.nitro.mediameta.io"
+    queue.qualityOfService = .userInitiated
+    queue.maxConcurrentOperationCount = maxConcurrentReads
+    return queue
+  }()
   private static let libraryQueue = DispatchQueue(
     label: "com.margelo.nitro.mediameta.library",
-    qos: .utility
+    qos: .userInitiated
   )
 
   func inspect(uri: String) throws -> Promise<MediaInfo> {

@@ -27,3 +27,8 @@ ffmpeg "${q[@]}" -f lavfi -i sine=frequency=440:sample_rate=22050 -t 0.5 -c:a aa
 ffmpeg "${q[@]}" -f lavfi -i sine=frequency=440:sample_rate=44100 -t 0.5 -c:a libmp3lame -ac 2 mp3-in.mp4
 # fragmented: the reader declines it
 ffmpeg "${q[@]}" "${av[@]}" -t 0.5 "${h264[@]}" -c:a aac -movflags frag_keyframe+empty_moov fragmented.mp4
+# 96 kHz: more than the sample entry can state, so the rate comes from esds, alac and dfLa
+hires=(-f lavfi -i sine=frequency=440:sample_rate=96000 -t 0.3 -ac 2)
+ffmpeg "${q[@]}" "${hires[@]}" -c:a aac aac96.m4a
+ffmpeg "${q[@]}" "${hires[@]}" -c:a alac alac96.m4a
+ffmpeg "${q[@]}" "${hires[@]}" -c:a flac -strict -2 flac96.mp4

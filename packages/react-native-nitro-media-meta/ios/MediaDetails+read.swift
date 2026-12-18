@@ -6,7 +6,7 @@ extension MediaDetails {
   /// and ``fromContainer(_:)`` on everything else. Audiovisual types go to AVFoundation;
   /// unknown types try ImageIO, then AVFoundation.
   /// ImageIO blocks, so it runs on `queue`; AVFoundation's `load` is already asynchronous.
-  static func read(_ url: URL, contentType: UTType?, on queue: DispatchQueue) async throws -> MediaDetails {
+  static func read(_ url: URL, contentType: UTType?, on queue: OperationQueue) async throws -> MediaDetails {
     if contentType?.conforms(to: .image) == true {
       return .unknown
     }

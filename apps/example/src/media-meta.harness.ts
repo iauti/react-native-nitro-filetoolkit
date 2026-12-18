@@ -1,14 +1,16 @@
+import { Asset, getPermissionsAsync } from 'expo-media-library';
 import { Platform } from 'react-native';
 import { afterAll, beforeAll, describe, expect, it } from 'react-native-harness';
 import { FileToolkit } from 'react-native-nitro-filetoolkit';
 import { getMediaMetaErrorCode, MediaMeta } from 'react-native-nitro-media-meta';
 
-import { clipMp4Base64, photoJpegBase64 } from './fixtures/media-fixtures';
+import { clipMp4Base64, hugeExifOffsetJpegBase64, photoJpegBase64 } from './fixtures/media-fixtures';
 
 const files = FileToolkit.getFileSystem();
 const root = files.location('temporary', 'media-meta-harness');
 const clip = files.location('temporary', 'media-meta-harness/clip.mp4');
 const photo = files.location('temporary', 'media-meta-harness/photo.jpg');
+const hostilePhoto = files.location('temporary', 'media-meta-harness/hostile.jpg');
 const text = files.location('temporary', 'media-meta-harness/notes.txt');
 
 async function writeBase64(destination: typeof clip, base64: string) {
@@ -27,6 +29,7 @@ async function writeBase64(destination: typeof clip, base64: string) {
 beforeAll(async () => {
   await writeBase64(clip, clipMp4Base64);
   await writeBase64(photo, photoJpegBase64);
+  await writeBase64(hostilePhoto, hugeExifOffsetJpegBase64);
   await writeBase64(text, btoa('not media'));
 });
 
@@ -99,6 +102,20 @@ describe('MediaMeta.inspect', () => {
     expect(code).toBe('not-found');
   });
 
+  it('rejects a directory as unreadable', async () => {
+    expect(await MediaMeta.inspect(root.uri).catch(getMediaMetaErrorCode)).toBe('unreadable');
+  });
+
+  it('ignores an EXIF time offset that is out of range', async () => {
+    const info = await MediaMeta.inspect(hostilePhoto.uri);
+    expect(info.kind).toBe('image');
+  });
+
+  it('reads many files at once', async () => {
+    const infos = await Promise.all(Array.from({ length: 100 }, () => MediaMeta.inspect(clip.uri)));
+    expect(infos.every((info) => info.kind === 'video')).toBe(true);
+  });
+
   it('fills file fields of a file that is not media', async () => {
     const info = await MediaMeta.inspect(text.uri);
     expect(info.kind).toBe('unknown');
@@ -110,6 +127,33 @@ describe('MediaMeta.inspect', () => {
 });
 
 describe('MediaMeta.inspectLibraryAsset', () => {
+  // Needs library access, granted before the run as in `bench/expo-vs-media-meta.bench.ts`: a
+  // permission prompt would block it. The added asset stays, because a delete asks the user.
+  it('reads the row of a library asset, and its file through the content URI on Android', async () => {
+    const { granted } = await getPermissionsAsync(false, ['photo', 'video']);
+    if (!granted) {
+      console.warn('Skipped: no library access');
+      return;
+    }
+    const { id } = await Asset.create(photo.uri);
+    const row = await MediaMeta.inspectLibraryAsset(id);
+    expect(row?.id).toBe(id);
+    expect(row?.kind).toBe('image');
+    expect(row?.mimeType).toBe('image/jpeg');
+    expect(row?.byteSize).toBe(atob(photoJpegBase64).length);
+    // 16×8 stored, turned by 90°.
+    expect(row?.displayWidth).toBe(8);
+    expect(row?.displayHeight).toBe(16);
+
+    if (Platform.OS !== 'android') return;
+    const info = await MediaMeta.inspect(id);
+    expect(info.image?.width).toBe(16);
+    expect(info.tags.make).toBe('MediaMetaCam');
+    const missing = id.replace(/\d+$/, '999999999');
+    expect(await MediaMeta.inspectLibraryAsset(missing).catch(getMediaMetaErrorCode)).toBeUndefined();
+    expect(await MediaMeta.inspect(missing).catch(getMediaMetaErrorCode)).toBe('not-found');
+  });
+
   it('rejects or resolves undefined for ids it cannot look up', async () => {
     const result = await MediaMeta.inspectLibraryAsset('not-an-asset').catch(getMediaMetaErrorCode);
     if (Platform.OS === 'android') {

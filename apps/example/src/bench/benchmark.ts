@@ -17,6 +17,38 @@ function percentile(sorted: readonly number[], fraction: number): number {
   return sorted[index] ?? 0;
 }
 
+/** One library's way to do the measured operation. */
+export interface Contender {
+  readonly name: string;
+  readonly operation: (run: number) => unknown | Promise<unknown>;
+  readonly prepare?: (run: number) => unknown | Promise<unknown>;
+}
+
+/**
+ * Measures the contenders in two halves, in the given order and then in reverse, so that
+ * warm-up and a change in machine load do not favour the one that always runs last.
+ */
+export async function compare(runs: number, contenders: readonly Contender[]): Promise<BenchResult[]> {
+  const half = Math.ceil(runs / 2);
+  const samples = new Map<string, RunSamples>();
+  for (const [offset, order] of [[0, contenders], [half, [...contenders].reverse()]] as const) {
+    for (const { name, operation, prepare } of order) {
+      const part = await sample(half, (run) => operation(offset + run), prepare && ((run) => prepare(offset + run)));
+      const previous = samples.get(name);
+      samples.set(name, {
+        durations: [...(previous?.durations ?? []), ...part.durations],
+        maxJsStallMs: Math.max(previous?.maxJsStallMs ?? 0, part.maxJsStallMs),
+      });
+    }
+  }
+  return contenders.map(({ name }) => summarize(name, samples.get(name)!));
+}
+
+interface RunSamples {
+  readonly durations: readonly number[];
+  readonly maxJsStallMs: number;
+}
+
 /**
  * Runs `operation` `runs` times in sequence, timing each run and the JS-thread stall.
  * `prepare` runs before each run and is not timed, such as clearing a cache.
@@ -27,6 +59,14 @@ export async function bench(
   operation: (run: number) => unknown | Promise<unknown>,
   prepare?: (run: number) => unknown | Promise<unknown>,
 ): Promise<BenchResult> {
+  return summarize(name, await sample(runs, operation, prepare));
+}
+
+async function sample(
+  runs: number,
+  operation: (run: number) => unknown | Promise<unknown>,
+  prepare?: (run: number) => unknown | Promise<unknown>,
+): Promise<RunSamples> {
   let lastTick = performance.now();
   let maxJsStallMs = 0;
   const ticker = setInterval(() => {
@@ -48,10 +88,14 @@ export async function bench(
   } finally {
     clearInterval(ticker);
   }
+  return { durations, maxJsStallMs };
+}
+
+function summarize(name: string, { durations, maxJsStallMs }: RunSamples): BenchResult {
   const sorted = [...durations].sort((a, b) => a - b);
   return {
     name,
-    runs,
+    runs: sorted.length,
     medianMs: round(percentile(sorted, 0.5)),
     p95Ms: round(percentile(sorted, 0.95)),
     maxJsStallMs: round(Math.max(0, maxJsStallMs)),

@@ -5,9 +5,9 @@ import type { MediaKind } from './MediaKind'
  * What the device's media library records about an asset, read from its
  * database without opening the file.
  *
- * On iOS an asset edited in Photos describes the edited version: `name`,
- * `mimeType` and `byteSize` come from the rendered file, the same one that
- * the dimensions and duration describe.
+ * On iOS an asset edited in Photos describes the edited version: `mimeType` and
+ * `byteSize` come from the rendered file, the same one that the dimensions and
+ * duration describe. Only `name` stays the name of the original file.
  *
  * @see `MediaInspector.inspectLibraryAsset`
  */
@@ -17,6 +17,7 @@ export interface LibraryAssetInfo {
   readonly kind: MediaKind
   /** Original file name, such as `IMG_0042.HEIC`. */
   readonly name?: string
+  /** MIME type, such as `image/heic`. */
   readonly mimeType?: string
   /**
    * Size in bytes. On iOS this comes from an undocumented Photos field and

@@ -7,6 +7,10 @@ The workspace orchestration follows Margelo's
 [VisionCamera release script](https://github.com/margelo/react-native-vision-camera/blob/91bae1f08d549b50444ee16661dc4f4375cba0b6/scripts/release.sh):
 packages publish sequentially before the root creates the GitHub release.
 
+Only packages with a `.release-it.json` file are released. That is
+`react-native-nitro-filetoolkit` today. `react-native-nitro-media-meta` has no
+such file yet, so the release script skips it.
+
 ## Prerequisites
 
 - Write access to `iauti/react-native-nitro-filetoolkit`.

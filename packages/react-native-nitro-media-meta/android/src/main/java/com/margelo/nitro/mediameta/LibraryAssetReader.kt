@@ -40,10 +40,11 @@ internal object LibraryAssetReader {
       context.contentResolver.query(uri, projection(uri), null, null, null)
     } catch (error: SecurityException) {
       throw MediaMetaException.permission("no access to $uri; grant READ_MEDIA_* or use a photo picker URI", error)
-    } catch (_: IllegalArgumentException) {
-      return null
-    }
-    cursor?.use {
+    } catch (error: IllegalArgumentException) {
+      // Not a table MediaStore has, such as a misspelled path.
+      throw MediaMetaException.invalidUri("MediaStore does not know $uri", error)
+    } ?: throw MediaMetaException.unreadable("the media library did not answer for $uri")
+    cursor.use {
       if (!it.moveToFirst()) return missingRow(uri, context)
       val mimeType = it.optionalString(MediaStore.MediaColumns.MIME_TYPE)
       val orientation = it.optionalLong(MediaStore.MediaColumns.ORIENTATION) ?: 0
@@ -69,12 +70,10 @@ internal object LibraryAssetReader {
         isFavorite = it.optionalLong(MediaStore.MediaColumns.IS_FAVORITE)?.let { value -> value == FAVORITE },
       )
     }
-    return null
   }
 
   private fun projection(uri: Uri): Array<String>? {
-    val isMediaStoreRow = uri.authority == MediaStore.AUTHORITY &&
-      uri.pathSegments.firstOrNull()?.startsWith(MediaSource.PICKER_PATH_PREFIX) != true
+    val isMediaStoreRow = uri.authority == MediaStore.AUTHORITY && !uri.isPhotoPicker
     return if (isMediaStoreRow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) MEDIA_STORE_COLUMNS else null
   }
 
@@ -96,14 +95,8 @@ internal object LibraryAssetReader {
     }
   }
 
-  /**
-   * Scoped storage hides rows the app may not read instead of throwing, so an
-   * empty cursor means "no access" unless the app can read the whole library
-   * or the URI is a picker grant.
-   */
   private fun missingRow(uri: Uri, context: Context): LibraryAssetInfo? {
-    val isPickerGrant = uri.pathSegments.firstOrNull()?.startsWith(MediaSource.PICKER_PATH_PREFIX) == true
-    if (uri.authority == MediaStore.AUTHORITY && !isPickerGrant && !context.hasFullMediaReadAccess()) {
+    if (context.mayHideMediaRow(uri)) {
       throw MediaMetaException.permission("no access to $uri; grant READ_MEDIA_* or use a photo picker URI")
     }
     return null

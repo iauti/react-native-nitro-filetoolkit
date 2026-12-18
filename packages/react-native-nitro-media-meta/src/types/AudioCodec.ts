@@ -1,6 +1,6 @@
 /**
  * The compression format of an audio track. `'other'` means the format is not
- * listed here or could not be read; `AudioTrackInfo.codecTag` holds the raw value
+ * listed here or could not be read; `AudioTrackInfo.codecTag` holds the code
  * when there is one.
  *
  * @see `AudioTrackInfo.codec`

@@ -6,14 +6,16 @@ import type { AudioCodec } from './AudioCodec'
  * @see `MediaInfo.audio`
  */
 export interface AudioTrackInfo {
+  /** Samples per second (Hz), such as 44100. */
   readonly sampleRate?: number
+  /** Number of channels, such as 2 for stereo. */
   readonly channelCount?: number
   readonly codec: AudioCodec
   /**
-   * The raw codec identifier, when the track's format could be read. For MP4,
-   * MOV, M4A and 3GP files it is the sample-entry code on both platforms (`mp4a`).
-   * Other files give a Core Audio FourCC on iOS (`.mp3`) and a MIME type on
-   * Android (`audio/mpeg`).
+   * The four-character codec code. It is the sample-entry code (`mp4a`) on both
+   * platforms when the shared MP4/MOV reader reads the file. For other files,
+   * and fragmented MP4, it is a Core Audio code on iOS (`.mp3`, `aac `) and
+   * missing on Android.
    */
   readonly codecTag?: string
 }

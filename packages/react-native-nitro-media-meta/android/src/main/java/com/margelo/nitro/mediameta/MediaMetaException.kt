@@ -1,14 +1,5 @@
 package com.margelo.nitro.mediameta
 
-/** Error codes shared with iOS and the TS `MediaMetaErrorCode` type. */
-internal enum class MediaMetaErrorCode(val wire: String) {
-  INVALID_URI("invalid-uri"),
-  NOT_FOUND("not-found"),
-  PERMISSION("permission"),
-  UNREADABLE("unreadable"),
-  UNAVAILABLE("unavailable"),
-}
-
 internal class MediaMetaException(
   code: MediaMetaErrorCode,
   detail: String,
@@ -17,7 +8,8 @@ internal class MediaMetaException(
   companion object {
     private const val ERROR_PREFIX = "media-meta"
 
-    fun invalidUri(detail: String) = MediaMetaException(MediaMetaErrorCode.INVALID_URI, detail)
+    fun invalidUri(detail: String, cause: Throwable? = null) =
+      MediaMetaException(MediaMetaErrorCode.INVALID_URI, detail, cause)
 
     fun notFound(detail: String, cause: Throwable? = null) =
       MediaMetaException(MediaMetaErrorCode.NOT_FOUND, detail, cause)
@@ -27,6 +19,8 @@ internal class MediaMetaException(
 
     fun unreadable(detail: String, cause: Throwable? = null) =
       MediaMetaException(MediaMetaErrorCode.UNREADABLE, detail, cause)
+
+    fun timeout(detail: String, cause: Throwable) = MediaMetaException(MediaMetaErrorCode.TIMEOUT, detail, cause)
 
     fun unavailable(detail: String) = MediaMetaException(MediaMetaErrorCode.UNAVAILABLE, detail)
   }

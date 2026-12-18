@@ -5,18 +5,56 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const repositoryRoot = resolve(import.meta.dirname, '..')
-const packageRoot = join(
-  repositoryRoot,
-  'packages/react-native-nitro-filetoolkit'
-)
+const packages = [
+  {
+    directory: 'packages/react-native-nitro-filetoolkit',
+    required: [
+      'NitroFileToolkit.podspec',
+      'ios/HybridFileSystem.swift',
+      'nitrogen/generated/android/NitroFileToolkitOnLoad.cpp',
+      'nitrogen/generated/ios/NitroFileToolkitAutolinking.mm',
+    ],
+  },
+  {
+    directory: 'packages/react-native-nitro-media-meta',
+    required: [
+      'NitroMediaMeta.podspec',
+      'cpp/IsoBmffReader.cpp',
+      'cpp/MetadataText.hpp',
+      'ios/HybridMediaInspector.swift',
+      'ios/PrivacyInfo.xcprivacy',
+      'nitrogen/generated/android/NitroMediaMetaOnLoad.cpp',
+      'nitrogen/generated/ios/NitroMediaMetaAutolinking.mm',
+    ],
+  },
+]
+const requiredInEveryPackage = [
+  'LICENSE',
+  'README.md',
+  'android/CMakeLists.txt',
+  'android/build.gradle',
+  'lib/index.d.ts',
+  'lib/index.js',
+  'nitro.json',
+  'package.json',
+  'react-native.config.js',
+  'src/index.ts',
+]
+const forbidden = [
+  /^docs\/(research|superpowers)\//,
+  /^tests\//,
+  /(^|\/)tsconfig(?:\.[^/]+)?\.json$/,
+  /(^|\/)\.gradle\//,
+  /(^|\/)node_modules\//,
+]
 const cache = mkdtempSync(join(tmpdir(), 'nitro-filetoolkit-npm-'))
 
-try {
+function validate({ directory, required }) {
   const result = spawnSync(
     'npm',
     ['pack', '--dry-run', '--json', '--ignore-scripts'],
     {
-      cwd: packageRoot,
+      cwd: join(repositoryRoot, directory),
       encoding: 'utf8',
       env: { ...process.env, npm_config_cache: cache },
     }
@@ -27,46 +65,24 @@ try {
   assert.ok(manifest, 'npm did not return a package manifest')
 
   const paths = new Set(manifest.files.map(({ path }) => path))
-  const required = [
-    'LICENSE',
-    'README.md',
-    'NitroFileToolkit.podspec',
-    'android/CMakeLists.txt',
-    'android/build.gradle',
-    'ios/HybridFileSystem.swift',
-    'lib/index.d.ts',
-    'lib/index.js',
-    'nitro.json',
-    'nitrogen/generated/android/NitroFileToolkitOnLoad.cpp',
-    'nitrogen/generated/ios/NitroFileToolkitAutolinking.mm',
-    'package.json',
-    'react-native.config.js',
-    'src/index.ts',
-  ]
-
-  for (const path of required) {
-    assert.ok(paths.has(path), `required package file is missing: ${path}`)
+  for (const path of [...requiredInEveryPackage, ...required]) {
+    assert.ok(paths.has(path), `${directory}: required file is missing: ${path}`)
   }
-
-  const forbidden = [
-    /^docs\/(research|superpowers)\//,
-    /^tests\//,
-    /(^|\/)tsconfig(?:\.[^/]+)?\.json$/,
-    /(^|\/)\.gradle\//,
-    /(^|\/)node_modules\//,
-  ]
-
   for (const path of paths) {
     assert.equal(
       forbidden.some((pattern) => pattern.test(path)),
       false,
-      `development-only file leaked into package: ${path}`
+      `${directory}: development-only file leaked into the package: ${path}`
     )
   }
 
   console.log(
-    `Validated ${manifest.entryCount} package files (${manifest.unpackedSize} bytes unpacked).`
+    `Validated ${directory}: ${manifest.entryCount} files (${manifest.unpackedSize} bytes unpacked).`
   )
+}
+
+try {
+  packages.forEach(validate)
 } finally {
   rmSync(cache, { recursive: true, force: true })
 }

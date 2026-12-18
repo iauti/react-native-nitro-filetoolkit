@@ -13,9 +13,9 @@ owns the media type, and each one does more work than a metadata read.
 
 | Need | Expo module and call | What it costs | media-meta |
 | --- | --- | --- | --- |
-| Video duration and size | [`expo-video`](https://docs.expo.dev/versions/latest/sdk/video/): `createVideoPlayer`, wait for `sourceLoad`, `release` | Creates a player and loads the asset: 15–19 ms | `inspect`: 0.3–0.6 ms |
-| Image size | [`expo-image`](https://docs.expo.dev/versions/latest/sdk/image/): `Image.loadAsync`, read `width` and `height` | Decodes the full image: 74–83 ms for 12 MP | `inspect`: 0.4–0.5 ms |
-| Library row | [`expo-media-library`](https://docs.expo.dev/versions/latest/sdk/media-library/): `new Asset(id)`, `getInfo()`, `getLocation()` | Same row: 3–7 ms. On iOS, `getInfo` on a photo prepares the full image for its `uri`: 65 ms for 12 MP, and an iCloud download when the photo is not on the device | `inspectLibraryAsset`: 4–5 ms, no `uri` |
+| Video duration and size | [`expo-video`](https://docs.expo.dev/versions/latest/sdk/video/): `createVideoPlayer`, wait for `sourceLoad`, `release` | Creates a player and loads the asset: 16–19 ms | `inspect`: 0.4–1.5 ms |
+| Image size | [`expo-image`](https://docs.expo.dev/versions/latest/sdk/image/): `Image.loadAsync`, read `width` and `height` | Decodes the full image: 72–92 ms for 12 MP | `inspect`: 0.6–0.7 ms |
+| Library row | [`expo-media-library`](https://docs.expo.dev/versions/latest/sdk/media-library/): `new Asset(id)`, `getInfo()`, `getLocation()` | Same row: 3–8 ms. On iOS, `getInfo` on a photo prepares the full image for its `uri`: 67 ms for 12 MP, and an iCloud download when the photo is not on the device | `inspectLibraryAsset`: 3–5 ms, no `uri` |
 | File size and dates | [`expo-file-system`](https://docs.expo.dev/versions/latest/sdk/filesystem/): `new File(uri).size`, `.modificationTime` | Cheap | Included in `inspect` |
 
 What the Expo calls do not give you, and `inspect` does:
@@ -36,7 +36,7 @@ example to check a file before an upload or to fill a list.
 
 | Package | Consider it when… | Compared with media-meta |
 | --- | --- | --- |
-| [react-native-compressor](https://github.com/numandev1/react-native-compressor) | You already compress media with it | `getImageMetaData` is level with `inspect`. In the same run, `getVideoMetaData` is about 2× slower on iOS and 14–19× slower on Android. It returns only size, duration, width, height and extension |
+| [react-native-compressor](https://github.com/numandev1/react-native-compressor) | You already compress media with it | `getImageMetaData` is level with `inspect`. In the same run, `getVideoMetaData` is 4–8× slower on iOS and 13–27× slower on Android. It returns only size, duration, width, height and extension |
 | [@mybigday/react-native-media-meta](https://github.com/mybigday/react-native-media-meta) | You maintain an app that already uses it | An old-architecture bridge module. It reads with AVFoundation and `MediaMetadataRetriever` and can return a thumbnail. It does not read library assets |
 | [@react-native-camera-roll/camera-roll](https://github.com/react-native-cameraroll/react-native-cameraroll) | You list the gallery with it | Its `getPhotos` rows can include size, duration and location. Use `inspectLibraryAsset` for one asset by id |
 

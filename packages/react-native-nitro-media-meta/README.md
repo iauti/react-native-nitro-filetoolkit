@@ -3,11 +3,13 @@
 Read photo, video and audio metadata in React Native without decoding the
 media. Built on [Nitro Modules](https://nitro.margelo.com).
 
-```sh
-bun add react-native-nitro-media-meta react-native-nitro-modules
-```
+The package is not on npm yet. Until its first release, use it from this
+repository as a workspace package, next to `react-native-nitro-modules`.
 
-Native code is included, so rebuild the app after installing.
+Native code is included, so rebuild the app after installing. Android needs
+API 24 or higher. The package uses `java.time` for dates: below API 26, turn on
+[core library desugaring](https://developer.android.com/studio/write/java8-support#library-desugaring)
+in the app.
 
 ## Two sources, two costs
 
@@ -36,7 +38,7 @@ asset?.displayWidth // orientation already applied
 `width`/`height` in `inspect` results are the **stored** dimensions;
 apply `rotationDegrees` for display (EXIF mirroring applies before the
 rotation). `inspectLibraryAsset` returns `displayWidth`/`displayHeight`. For an
-asset edited in Photos, every field describes the edited version.
+asset edited in Photos, the fields describe the edited version, except `name`.
 
 ## Accepted URIs
 
@@ -64,7 +66,8 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
 | `invalid-uri` | the URI or id is not an accepted form |
 | `not-found` | nothing exists at the URI |
 | `permission` | the app may not read the URI or the library (Android with "Selected photos": rows outside the selection) |
-| `unreadable` | the file exists but cannot be opened or parsed |
+| `unreadable` | the file exists but cannot be opened, or its audio/video header cannot be parsed |
+| `timeout` | Android only: a content provider did not open the file in 60 seconds |
 | `unavailable` | Android only: called before React Native's context exists |
 
 ## What each platform uses
@@ -87,20 +90,21 @@ const info = await MediaMeta.inspect(uri).catch((error) => {
 - **Speed:** the C++ reader reads only the box headers and the `moov` box,
   so the cost does not grow with the file size. It falls back to the
   platform reader for anything it does not fully understand (fragmented MP4,
-  HEIC/AVIF, damaged headers, provider pipes on Android).
-- **Threads:** iOS reads the file attributes and then ImageIO or the C++
-  reader in one hop to a concurrent queue, and AVFoundation with async
-  loading; Android runs every call on a pool of 4 threads. `Promise.all` over a gallery does not start one
-  thread per file.
+  HEIC/AVIF, damaged headers, provider pipes on Android). The platform readers
+  return fewer fields; see [Which reader runs](docs/API.md#which-reader-runs).
+- **Threads:** both platforms read at most 4 files at the same time, so
+  `Promise.all` over a gallery does not start one thread per file. Library
+  rows have their own queue. On Android, `content://` files from other apps
+  have a third one, so a slow provider does not block local files.
 - **Placeholder dates:** containers without a creation time store 1904 or
   1970; both platforms report those as `capturedAt: undefined`.
 - **iOS `byteSize` for library assets** comes from an undocumented
   `PHAssetResource` field. It is guarded and resolves `undefined` if Apple
   removes it.
 - **Not in v1:** thumbnails/artwork, HDR transfer function, iCloud download of
-  `PHAsset` originals, and cancellation/timeouts. A `MediaMetadataRetriever`
-  call on a broken file or slow provider can block; wrap calls in your own
-  timeout when the source is untrusted.
+  `PHAsset` originals, and cancellation. Android stops waiting for a content
+  provider after 60 seconds, but a platform reader can still block on a broken
+  file; wrap calls in your own timeout when the source is untrusted.
 
 ## Further reading
 

@@ -29,7 +29,7 @@ import { FileToolkit } from 'react-native-nitro-filetoolkit';
 import { MediaMeta } from 'react-native-nitro-media-meta';
 
 import { clipMp4Base64, photoJpegBase64 } from '../fixtures/media-fixtures';
-import { bench, type BenchResult } from './benchmark';
+import { compare, type BenchResult } from './benchmark';
 
 const RUNS = 30;
 const COLD_RUNS = 10;
@@ -45,8 +45,8 @@ const largePhoto = files.location('temporary', 'bench-input/large.jpg');
 const toPath = (uri: string) => decodeURIComponent(uri.replace('file://', ''));
 
 const results: BenchResult[] = [];
-const record = async (result: Promise<BenchResult>) => {
-  results.push(await result);
+const record = async (rows: Promise<BenchResult[]>) => {
+  results.push(...(await rows));
 };
 
 async function writeBase64(destination: typeof clip, base64: string) {
@@ -111,14 +111,22 @@ describe('video file: expo-video vs media-meta', () => {
   it('0.5 s clip', async () => {
     const [expo, meta] = [await expoVideoInfo(clip.uri), await MediaMeta.inspect(clip.uri)];
     expect(Math.round(expo.duration * 10)).toBe(Math.round((meta.durationMs ?? 0) / 100));
-    await record(bench('video clip · expo-video', RUNS, () => expoVideoInfo(clip.uri)));
-    await record(bench('video clip · media-meta', RUNS, () => MediaMeta.inspect(clip.uri)));
+    await record(
+      compare(RUNS, [
+        { name: 'video clip · expo-video', operation: () => expoVideoInfo(clip.uri) },
+        { name: 'video clip · media-meta', operation: () => MediaMeta.inspect(clip.uri) },
+      ]),
+    );
   });
 
   it('pushed large video, when present', async () => {
     if (!(await present(largeVideo))) return;
-    await record(bench('video large · expo-video', RUNS, () => expoVideoInfo(largeVideo.uri)));
-    await record(bench('video large · media-meta', RUNS, () => MediaMeta.inspect(largeVideo.uri)));
+    await record(
+      compare(RUNS, [
+        { name: 'video large · expo-video', operation: () => expoVideoInfo(largeVideo.uri) },
+        { name: 'video large · media-meta', operation: () => MediaMeta.inspect(largeVideo.uri) },
+      ]),
+    );
   });
 });
 
@@ -127,18 +135,23 @@ describe('image file: expo-image and compressor vs media-meta', () => {
     const [expo, meta] = [await expoImageSize(photo.uri), await MediaMeta.inspect(photo.uri)];
     // expo-image applies the EXIF rotation; media-meta reports the stored size plus the rotation.
     expect([expo.width, expo.height].sort((a, b) => a - b)).toEqual([meta.image?.width ?? 0, meta.image?.height ?? 0].sort((a, b) => a - b));
-    await record(bench('image small · expo-image', RUNS, () => expoImageSize(photo.uri), clearExpoImageCache));
-    await record(bench('image small · compressor', RUNS, () => getImageMetaData(toPath(photo.uri))));
-    await record(bench('image small · media-meta', RUNS, () => MediaMeta.inspect(photo.uri)));
+    await record(
+      compare(RUNS, [
+        { name: 'image small · expo-image', operation: () => expoImageSize(photo.uri), prepare: clearExpoImageCache },
+        { name: 'image small · compressor', operation: () => getImageMetaData(toPath(photo.uri)) },
+        { name: 'image small · media-meta', operation: () => MediaMeta.inspect(photo.uri) },
+      ]),
+    );
   });
 
   it('pushed large photo, when present', async () => {
     if (!(await present(largePhoto))) return;
-    // A new copy per run and per reader: no reader gets a cached decode or warm page cache.
+    // A new copy per run and per reader, so no reader gets a decode it cached. The copy itself leaves
+    // the bytes in the page cache, so this does not measure a read from storage.
     const copies = (reader: string) =>
       Promise.all(
         Array.from({ length: COLD_RUNS }, async (_, run) => {
-          const copy = files.location('temporary', `bench-expo/cold-${reader}-${run}.jpg`);
+          const copy = files.location('temporary', `bench-expo/copy-${reader}-${run}.jpg`);
           await files.copy({
             source: largePhoto,
             destination: copy,
@@ -150,12 +163,20 @@ describe('image file: expo-image and compressor vs media-meta', () => {
         }),
       );
     const [expoCopies, compressorCopies, metaCopies] = await Promise.all([copies('expo'), copies('compressor'), copies('meta')]);
-    await record(bench('image large cold · expo-image', COLD_RUNS, (run) => expoImageSize(expoCopies[run]!), clearExpoImageCache));
-    await record(bench('image large cold · compressor', COLD_RUNS, (run) => getImageMetaData(toPath(compressorCopies[run]!))));
-    await record(bench('image large cold · media-meta', COLD_RUNS, (run) => MediaMeta.inspect(metaCopies[run]!)));
-    await record(bench('image large · expo-image', RUNS, () => expoImageSize(largePhoto.uri), clearExpoImageCache));
-    await record(bench('image large · compressor', RUNS, () => getImageMetaData(toPath(largePhoto.uri))));
-    await record(bench('image large · media-meta', RUNS, () => MediaMeta.inspect(largePhoto.uri)));
+    await record(
+      compare(COLD_RUNS, [
+        { name: 'image large new copy · expo-image', operation: (run) => expoImageSize(expoCopies[run]!), prepare: clearExpoImageCache },
+        { name: 'image large new copy · compressor', operation: (run) => getImageMetaData(toPath(compressorCopies[run]!)) },
+        { name: 'image large new copy · media-meta', operation: (run) => MediaMeta.inspect(metaCopies[run]!) },
+      ]),
+    );
+    await record(
+      compare(RUNS, [
+        { name: 'image large · expo-image', operation: () => expoImageSize(largePhoto.uri), prepare: clearExpoImageCache },
+        { name: 'image large · compressor', operation: () => getImageMetaData(toPath(largePhoto.uri)) },
+        { name: 'image large · media-meta', operation: () => MediaMeta.inspect(largePhoto.uri) },
+      ]),
+    );
   });
 });
 
@@ -171,8 +192,12 @@ describe('library asset: expo-media-library vs media-meta', () => {
       const label = source === clip ? 'clip' : source === largeVideo ? 'large video' : 'large photo';
       const [expo, meta] = [await expoAssetInfo(asset), await MediaMeta.inspectLibraryAsset(asset.id)];
       expect(meta?.displayWidth).toBe(expo.width);
-      await record(bench(`asset ${label} · expo-media-library`, RUNS, () => expoAssetInfo(asset)));
-      await record(bench(`asset ${label} · media-meta`, RUNS, () => MediaMeta.inspectLibraryAsset(asset.id)));
+      await record(
+        compare(RUNS, [
+          { name: `asset ${label} · expo-media-library`, operation: () => expoAssetInfo(asset) },
+          { name: `asset ${label} · media-meta`, operation: () => MediaMeta.inspectLibraryAsset(asset.id) },
+        ]),
+      );
     }
   });
 });

@@ -134,3 +134,6 @@ jobs:
           unzip -p app-release.apk 'classes*.dex' > "$RUNNER_TEMP/classes.dex"
           grep -aq 'Lcom/margelo/nitro/mediameta/HybridMediaInspector;' "$RUNNER_TEMP/classes.dex"
           grep -aq 'Lcom/margelo/nitro/filetoolkit/HybridFileToolkitFactory;' "$RUNNER_TEMP/classes.dex"
+          grep -aq 'Lcom/margelo/nitro/share/HybridFileSharer;' "$RUNNER_TEMP/classes.dex"
+          grep -aq 'Lcom/margelo/nitro/mediasaver/HybridMediaLibraryWriter;' "$RUNNER_TEMP/classes.dex"
+          grep -aq 'Lcom/margelo/nitro/cookiestore/HybridCookieStore;' "$RUNNER_TEMP/classes.dex"

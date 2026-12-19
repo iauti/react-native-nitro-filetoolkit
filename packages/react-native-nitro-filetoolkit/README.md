@@ -18,9 +18,10 @@ Use it for local files when you want typed locations, bounded text reads,
 `ArrayBuffer` streaming, staged writers, metadata, hashing, and directory
 operations. Byte counts and offsets use `bigint`.
 
-Downloads/uploads, ZIP archives, sharing, Photos/MediaStore integration, and
-React hooks are **not implemented**. Expo Go and web are not supported.
-See [alternatives](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/ALTERNATIVES.md) if you need those features today.
+Downloads/uploads and React hooks are **not implemented**. Expo Go and web are
+not supported. See [alternatives](https://github.com/iauti/react-native-nitro-toolkit/blob/HEAD/docs/ALTERNATIVES.md) if you need those features today.
+ZIP, sharing, Photos/MediaStore and cookies are in the
+[other packages](https://github.com/iauti/react-native-nitro-toolkit#packages) of this repository.
 There are no published comparative benchmarks for the file APIs.
 
 To read media metadata (duration, size, codecs, capture date and location), use

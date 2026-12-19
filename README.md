@@ -13,6 +13,10 @@ installs on its own, so an app links only the native code that it uses.
 | --- | --- | --- |
 | [react-native-nitro-filetoolkit](packages/react-native-nitro-filetoolkit/README.md) | Read, write, stream, hash, copy and import local files, with explicit overwrite and failure policies | [![npm](https://img.shields.io/npm/v/react-native-nitro-filetoolkit.svg)](https://www.npmjs.com/package/react-native-nitro-filetoolkit) |
 | [react-native-nitro-media-meta](packages/react-native-nitro-media-meta/README.md) | Read the metadata of photos, videos and audio: size, duration, codecs, rotation, capture date and location | [![npm](https://img.shields.io/npm/v/react-native-nitro-media-meta.svg)](https://www.npmjs.com/package/react-native-nitro-media-meta) |
+| [react-native-nitro-zip](packages/react-native-nitro-zip/README.md) | Create and extract ZIP archives | [![npm](https://img.shields.io/npm/v/react-native-nitro-zip.svg)](https://www.npmjs.com/package/react-native-nitro-zip) |
+| [react-native-nitro-share](packages/react-native-nitro-share/README.md) | Share files with the system share sheet, and open them in another app | [![npm](https://img.shields.io/npm/v/react-native-nitro-share.svg)](https://www.npmjs.com/package/react-native-nitro-share) |
+| [react-native-nitro-media-saver](packages/react-native-nitro-media-saver/README.md) | Save files to Photos and MediaStore | [![npm](https://img.shields.io/npm/v/react-native-nitro-media-saver.svg)](https://www.npmjs.com/package/react-native-nitro-media-saver) |
+| [react-native-nitro-cookie-store](packages/react-native-nitro-cookie-store/README.md) | Read and clear the HTTP cookies of the app | [![npm](https://img.shields.io/npm/v/react-native-nitro-cookie-store.svg)](https://www.npmjs.com/package/react-native-nitro-cookie-store) |
 
 ### Files
 
@@ -56,6 +60,20 @@ It reads the file header and does not decode the media.
 [Performance](packages/react-native-nitro-media-meta/docs/PERFORMANCE.md) ·
 [All guides](packages/react-native-nitro-media-meta/docs/README.md)
 
+### ZIP, sharing, Photos and cookies
+
+```ts
+import { Cookies } from 'react-native-nitro-cookie-store'
+import { MediaSaver } from 'react-native-nitro-media-saver'
+import { FileSharing } from 'react-native-nitro-share'
+import { ZipArchive } from 'react-native-nitro-zip'
+
+await ZipArchive.create({ source: folder, destination: archive, collision: 'fail' })
+await FileSharing.shareFiles({ uris: [archive] })
+await MediaSaver.saveFile({ uri: video, collection: 'videos' })
+await Cookies.clearAllCookies()
+```
+
 ## Requirements
 
 - React Native with the New Architecture. Expo apps need a development build;
@@ -71,9 +89,9 @@ native code.
 
 | Path | Contents |
 | --- | --- |
-| `packages/` | The two packages |
+| `packages/` | The packages |
 | `docs/` | Guides for the file toolkit, and the [release process](docs/RELEASING.md) |
-| [`apps/example`](apps/example/README.md) | Expo app with a filesystem playground, native tests and benchmarks for both packages |
+| [`apps/example`](apps/example/README.md) | Expo app with a filesystem playground, native tests and benchmarks |
 
 ```bash
 bun install --frozen-lockfile
@@ -87,7 +105,7 @@ share one version and are published to npm with trusted publishing; see
 [Releasing](docs/RELEASING.md).
 
 Missing compared with `rn-file-toolkit`, the library that this project started
-from: downloads, uploads, ZIP, sharing, saving to Photos and cookies. See the
+from: downloads and uploads. See the
 [full list](docs/MIGRATION.md#what-rn-file-toolkit-has-that-this-toolkit-does-not).
 
 Read [Contributing](CONTRIBUTING.md) before you open a pull request. Report

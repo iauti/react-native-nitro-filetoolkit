@@ -88,8 +88,9 @@ raw `bigint` values. Timestamps are `Date` values when present.
 
 ## Files do not appear in the device's Downloads app
 
-The `downloads` root is private app-owned storage. Public Downloads, sharing,
-Photos, and MediaStore need a separate integration. See [alternatives](ALTERNATIVES.md).
+The `downloads` root is private app-owned storage. To copy a file to the public
+Downloads or to Photos, use
+[react-native-nitro-media-saver](../packages/react-native-nitro-media-saver/README.md).
 
 ## A streaming write did not create the destination
 

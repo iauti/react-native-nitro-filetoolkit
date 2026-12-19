@@ -9,7 +9,11 @@ import type { UInt64 } from 'react-native-nitro-modules'
 export type CollisionPolicy = 'fail' | 'replace'
 export type Atomicity = 'required' | 'preferred' | 'none'
 export type WriteMode = 'create-new' | 'replace' | 'append'
-export type TextEncoding = 'utf-8' | 'utf-16le' | 'utf-16be'
+/**
+ * `base64` is for binary files: reads return the bytes as base64, and writes
+ * decode base64 or a `data:…;base64,` URI to bytes.
+ */
+export type TextEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'base64'
 export type HashAlgorithm = 'md5' | 'sha-1' | 'sha-256' | 'sha-512'
 export type MissingPolicy = 'fail' | 'ignore'
 

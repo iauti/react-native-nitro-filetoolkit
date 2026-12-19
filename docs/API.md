@@ -79,12 +79,13 @@ entries or invalidate the cursor. Restart from an omitted cursor after changes.
 | --- | --- | --- |
 | `readText(options: ReadTextOptions)` | `Promise<string>` | Read/decode the entire file within the byte cap |
 | `writeText(options: WriteTextOptions)` | `Promise<FileInfo>` | Write text and return destination metadata |
+| `fetchBase64(url, { headers })` | `Promise<Base64Content>` | Exported function, not a method. Download a small file into memory: `base64`, `mimeType`, `dataUri`. Rejects when the status is not 2xx |
 
 | Type | Fields |
 | --- | --- |
 | `ReadTextOptions` | `source: FileLocation`, `encoding: TextEncoding`, `maxByteCount: bigint` |
 | `WriteTextOptions` | `destination: FileLocation`, `text: string`, `encoding: TextEncoding`, `mode: WriteMode`, `atomicity: Atomicity`, `createParentDirectories: boolean` |
-| `TextEncoding` | `utf-8`, `utf-16le`, or `utf-16be` |
+| `TextEncoding` | `utf-8`, `utf-16le`, `utf-16be`, or `base64`. With `base64`, reads return the bytes as base64, and writes decode base64 or a `data:…;base64,` URI; invalid base64 rejects. `maxByteCount` counts the bytes of the file |
 
 `maxByteCount` bounds encoded bytes, not characters. Oversized files, unsupported
 platform bounds, and invalid encoded text fail. The decoded string still occupies

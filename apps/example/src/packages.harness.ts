@@ -114,7 +114,7 @@ describe('MediaSaver', () => {
       const saved = await MediaMeta.inspectLibraryAsset(id).catch(() => undefined);
       expect(id.length).toBeGreaterThan(10);
       if (Platform.OS === 'ios') expect(saved?.name).toBe(file);
-      else expect((await MediaMeta.inspect(id)).byteSize).toBe(Number((await files.stat(at(file)))?.byteCount));
+      else expect((await MediaMeta.inspect(id)).byteCount).toBe(Number((await files.stat(at(file)))?.byteCount));
     }
   });
 

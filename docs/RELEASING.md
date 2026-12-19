@@ -20,7 +20,8 @@ tests. Run them on both platforms before you merge a native change.
 
 ## Set up npm once
 
-The owner of the npm packages runs this in a terminal, from a clean checkout:
+The owner of the npm packages runs this in a terminal, from a clean checkout of
+`main`:
 
 ```bash
 bun install --frozen-lockfile

@@ -210,13 +210,14 @@ validation failures use these message prefixes:
 | `[file-toolkit/invalid-operation]` | Collision, missing parent, closed handle, unavailable atomic operation, or invalid cursor |
 | `[file-toolkit/resource-limit]` | Text exceeds its byte cap, or count/offset exceeds platform bounds |
 
-There is no exported cross-platform error class or error-code property. Native
-OS/provider errors can also propagate without those prefixes, so always handle
-an unknown category. Missing entries are special results for `stat()` and
-`inspectSource()`; other operations can fail when their input disappears.
+`getFileToolkitErrorCode(error)` returns the code in brackets (`'invalid-location'`,
+`'invalid-operation'` or `'resource-limit'`), or `undefined` for any other value.
+OS and provider errors can come without a code, so always handle `undefined`.
+Missing entries are special results for `stat()` and `inspectSource()`; other
+operations can fail when their input disappears.
 
 ```ts
-import { FileToolkit } from 'react-native-nitro-filetoolkit'
+import { FileToolkit, getFileToolkitErrorCode } from 'react-native-nitro-filetoolkit'
 
 export async function readOptionalNote(): Promise<string | undefined> {
   try {
@@ -229,8 +230,10 @@ export async function readOptionalNote(): Promise<string | undefined> {
       maxByteCount: 64n * 1024n,
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error('Could not read note:', message)
+    if (getFileToolkitErrorCode(error) === 'resource-limit') {
+      console.warn('The note is larger than 64 KiB')
+      return undefined
+    }
     throw error
   }
 }
@@ -244,6 +247,3 @@ read. Do not treat every read failure as a missing file.
 `FileToolkitFactory` describes `getFileSystem(): FileSystem`; the `FileToolkit`
 runtime value implements it. `FileSystem`, `FileReader`, and `FileWriter` extend
 Nitro `HybridObject` interfaces. Use the documented resource methods for cleanup.
-
-`ListenerSubscription` is a type with `remove(): void`. No current filesystem
-method returns it; there is no event subscription or watcher API in this release.

@@ -1,3 +1,4 @@
+export { getFileToolkitErrorCode, type FileToolkitErrorCode } from './errors'
 export { FileToolkit } from './FileToolkit'
 
 export type { FileReader } from './specs/FileReader.nitro'
@@ -39,4 +40,3 @@ export type {
   WriteMode,
   WriteTextOptions,
 } from './types/FileOptions'
-export type { ListenerSubscription } from './types/ListenerSubscription'
